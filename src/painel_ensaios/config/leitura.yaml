@@ -1,66 +1,58 @@
-# Leitura dos ensaios: o que é um ensaio, papel de cada arquivo, leitura do
-# nome e tipos de ensaio. Os formatos (LabVIEW, Keysight, Orion, Cinergia,
-# .mat) são reconhecidos pelo conteúdo; aqui fica o resto.
+# LEITURA DE ARQUIVOS: como os arquivos de um ensaio viram um dataset único.
+#
+# Como funciona
+# 1. Ao abrir uma pasta você escolhe:
+#    - "cada pasta com dados é um ensaio": todos os arquivos de dados de uma
+#      pasta formam UM ensaio (ex. a032: LabVIEW + logger + Orion + fonte);
+#    - ou cada arquivo de dados é um ensaio sozinho (ex. HIL_v2).
+# 2. Cada arquivo é ligado a uma FONTE DE DADOS (um equipamento) pelo nome do
+#    arquivo: vale a primeira fonte de "fontes_de_dados" cujo "arquivo" casa.
+# 3. Cada fonte é lida como uma tabela no tempo (timetable) e as colunas viram
+#    sinais pelos aliases (Configuração › Sinais).
+# 4. As fontes são sincronizadas com a fonte principal (ver "sincronizar") e
+#    unidas num dataset único, no eixo de tempo da principal.
 
 fuso_horario: Europe/Madrid      # horário dos arquivos (o Orion .mat grava em UTC)
 
-# Uma pasta cujo nome casa com isto é UM ensaio (expressão regular).
-# Fora dessas pastas, cada arquivo de dados "principal" é um ensaio (ex. HIL_v2).
-pasta_ensaio: '^[ap]\d{2,3}(\b|_|$)'
+# Arquivos considerados dados de ensaio.
+extensoes: [.csv, .mat]
+# Arquivo com o mesmo dado em dois formatos (ex. a015_labview.csv e .mat):
+# fica o primeiro desta lista. Cada fonte pode ter o seu "preferir".
+preferir: [.csv, .mat]
+# Pastas que nunca são lidas (expressão regular sobre o nome da pasta).
 pastas_ignoradas: 'photo|camera|original|_ir$|^\d{6}_ir|^ir$|__pycache__|^\.'
-extensoes: [.csv, .mat, .txt]
-profundidade_max: 6
 
-# Papel de cada arquivo pelo nome (expressão regular, sem maiúsculas/minúsculas).
-# O primeiro que casar vale; o que não casar é "principal".
-# Papéis: principal, logger, orion, orion_erro, fonte, ignorar.
-papeis:
-  - {papel: ignorar, nome: 'labview_raw'}
-  - {papel: orion_erro, nome: 'error'}
-  - {papel: orion, nome: 'orion'}
-  - {papel: fonte, nome: 'source'}
-  - {papel: ignorar, nome: 'system_inputs|^current|^u_|indexmap|^ctg'}
-  - {papel: logger, nome: 'logger', exceto: 'labview'}
+# SINCRONIZAÇÃO
+# Cada fonte é comparada com a principal pelo primeiro sinal da lista que as
+# duas têm. A comparação usa as VARIAÇÕES do sinal (degraus), não o nível, por
+# isso diferenças de calibração entre os dois sensores não atrapalham.
+# - Se as duas fontes têm relógio (data e hora), o atraso é buscado em
+#   ±janela_s em torno do que os relógios dizem.
+# - O LabVIEW não grava a data: o início é estimado pela hora de modificação do
+#   arquivo menos a duração, e a sincronização corrige o erro.
+# - Sem sinal em comum, a fonte fica alinhada só pelo relógio (aviso L02).
+# - razao_pico_min: o melhor atraso precisa ser este tanto melhor que o segundo
+#   melhor; senão o alinhamento é marcado como incerto.
+sincronizar:
+  sinais: [V_mod, flow_lpm]
+  janela_s: 3600   # o relógio da fonte Cinergia chegou a estar ~54 min errado (a032)
+  razao_pico_min: 1.5
 
-# Leitura do nome do ensaio (ex. a020_C0.3_D0.3_TA30_TF_CF).
-nome_ensaio:
-  series:                         # primeira letra + número
-    a: DETEBAT
-    p: Pump Tests
-  parametros:                     # tokens reconhecidos e o que significam
-    C: C-rate de carga
-    D: C-rate de descarga
-    TA: T ambiente (°C)
-    TF: T do fluido controlada (°C)
-    CF: Vazão (L/min)
-    CT: T do chiller (°C)
-    B: Bateria (1) ou bypass (0)
-    VF: Vazão (L/min)
-    H: H
-    V: V
-    CV: CV
-    CR: CR
-  # com_bateria: B1 = sim, B0 = não; sem B, vale o padrão da série
-  bateria_parametro: B
-  bateria_por_serie:
-    DETEBAT: true
-
-# Tipo do ensaio: o primeiro que casar vale. Condições:
-#   tem_algum_sinal: [..]  formato: [labview, legacy, logger, mat]
-tipos_ensaio:
-  - {tipo: hil, tem_algum_sinal: [T_tank_in, T_tank_out]}
-  - {tipo: legacy, formato: [legacy]}
-  - {tipo: logger, formato: [logger]}
-  - {tipo: labview}
-
-# Arquivos auxiliares: que sinais trazem e como alinhar no tempo
-# (correlação das variações de "referencia" no principal com "auxiliar" no auxiliar).
-auxiliares:
-  orion: {sinais: [I_bat, soc_pct, V_pack_orion, orion_errors], referencia: V_mod, auxiliar: V_pack_orion}
-  fonte: {sinais: [V_source, I_source, P_source], referencia: V_mod, auxiliar: V_source}
-  labview_antigo: {sinais: [duty_pct, valve_pct], referencia: flow_lpm, auxiliar: flow_lpm}
-sincronizacao:
-  janela_s: 600            # busca do atraso em ±janela quando o relógio é aproximado
-  razao_pico_min: 1.5      # pico de correlação mínimo para aceitar o atraso
-# Se não houver corrente da bateria, usar a da fonte Cinergia
-corrente_bateria_de: I_source
+# FONTES DE DADOS (a ordem importa: vale a primeira que casar com o arquivo).
+#   arquivo:    expressão regular sobre o nome do arquivo (sem maiúsculas/minúsculas)
+#   leitor:     formato do conteúdo. Opcional: sem ele o app reconhece pelo conteúdo.
+#               labview, labview_antigo (sem cabeçalho), keysight, orion, cinergia,
+#               mat, orion_erros (lista de erros do BMS), ignorar (não lê)
+#   principal:  true = referência de tempo do ensaio. Se houver mais de uma, vale a
+#               primeira presente; sem nenhuma, a primeira fonte encontrada.
+#   sincronizar: lista de sinais só para esta fonte (substitui a geral)
+#   janela_s:   busca do atraso só para esta fonte (substitui a geral)
+#   preferir:   ordem de extensões só para esta fonte
+fontes_de_dados:
+  ignorar:     {arquivo: 'labview_raw|system_inputs|^current|^u_|indexmap|^ctg', leitor: ignorar}
+  orion_erros: {arquivo: 'error', leitor: orion_erros}
+  labview:     {arquivo: 'labview', principal: true}
+  logger:      {arquivo: 'logger', leitor: keysight}
+  orion:       {arquivo: 'orion', preferir: [.mat, .csv]}   # o CSV do Orion pode ter 300 MB
+  source:      {arquivo: 'source', leitor: cinergia}
+  outros:      {arquivo: '.', principal: true}                # qualquer outro arquivo de dados

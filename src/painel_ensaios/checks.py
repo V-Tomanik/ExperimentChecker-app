@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from . import config, heat, schema
+from . import config, schema
 from .model import Ensaio
 
 NIVEIS = ("erro", "aviso", "info")
@@ -41,9 +41,6 @@ class Alert:
 class Context:
     e: Ensaio
     cfg: dict
-    elements: dict
-    balances: dict
-    cfg_thermal: dict = field(default_factory=dict)
 
     @property
     def df(self) -> pd.DataFrame:
@@ -128,8 +125,6 @@ def _alerts_from_segments(segs, **kw) -> list[Alert]:
 @dataclass
 class Report:
     ensaio: Ensaio
-    elements: dict
-    balances: dict
     runs: list[RuleRun]
     perfil: str = ""
 
@@ -146,16 +141,13 @@ class Report:
         return pd.DataFrame([a.as_dict() for a in self.alerts])
 
 
-def make_context(e: Ensaio, prof, smooth_s: float = 30.0) -> Context:
-    thermal = prof.thermal()
-    elements = heat.compute_elements(e, smooth_s=smooth_s, cfg=thermal)
-    balances = heat.compute_balances(e, elements, cfg=thermal)
-    return Context(e, prof.parametros, elements, balances, thermal)
+def make_context(e: Ensaio, prof) -> Context:
+    return Context(e, prof.parametros)
 
 
 def evaluator(ctx: Context, prof):
     from . import expr
-    return expr.Evaluator(ctx.e, ctx.elements, ctx.cfg_thermal, prof.parametros, prof.variaveis, ctx.balances)
+    return expr.Evaluator(ctx.e, prof.parametros, prof.variaveis)
 
 
 def run_rule(ctx: Context, r: dict, ev) -> RuleRun:
@@ -170,33 +162,30 @@ def run_rule(ctx: Context, r: dict, ev) -> RuleRun:
                                           str(ex))], codigo)
 
 
-def run(e: Ensaio, smooth_s: float = 30.0, perfil=None) -> Report:
-    """Roda as regras do perfil (objeto Profile, nome, ou None = automático)."""
+def run(e: Ensaio, perfil=None) -> Report:
+    """Roda as regras do perfil (objeto Profile ou nome; None = Padrão)."""
     from . import profiles
-    prof = perfil if isinstance(perfil, profiles.Profile) else profiles.select(e.name, e.family, perfil)
-    ctx = make_context(e, prof, smooth_s)
+    prof = perfil if isinstance(perfil, profiles.Profile) else profiles.get_or_default(perfil)
+    ctx = make_context(e, prof)
     ev = evaluator(ctx, prof)
     runs = [run_rule(ctx, r, ev) for r in prof.regras if isinstance(r, dict) and r.get("ativa", True) is not False]
-    return Report(e, ctx.elements, ctx.balances, runs, prof.nome)
+    return Report(e, runs, prof.nome)
 
 
 def summary(rep: Report) -> dict:
+    """Uma linha do resumo Excel: dados do ensaio e mín/máx dos sinais de graficos.yaml › resumo."""
     e = rep.ensaio
     df = e.df
     s = {
-        "ensaio": e.name, "tipo": e.family, "pasta": str(e.ref.folder),
+        "ensaio": e.name, "pasta": str(e.ref.folder),
+        "fontes": ", ".join(e.fontes),
         "inicio": e.t0.isoformat(sep=" ", timespec="seconds") if e.t0 else "",
         "duracao_min": round(e.duration_s / 60, 1), "passo_s": round(e.dt_s, 3), "amostras": len(df),
+        "com_bateria": "sim" if e.com_bateria else "não",
         "erros": rep.count("erro"), "avisos": rep.count("aviso"), "perfil": rep.perfil,
     }
-    s.update({f"nome_{k}": v for k, v in e.meta.items() if k not in ("serie", "numero")})
-    for sig in ("duty_pct", "valve_pct", "flow_lpm", "flow_tank_lpm", "pump_hz", "T_amb", "I_bat"):
+    for sig in config.load("graficos").get("resumo") or []:
         if e.has(sig):
             s[f"{sig}_min"] = round(float(df[sig].min()), 2)
             s[f"{sig}_max"] = round(float(df[sig].max()), 2)
-    cells = schema.cell_columns(df)
-    if cells:
-        s["T_celulas_max"] = round(float(df[cells].max().max()), 2)
-    for k, el in rep.elements.items():
-        s[f"E_{k}_kJ"] = round(el.energy_kJ(df["t_s"]), 1)
     return s

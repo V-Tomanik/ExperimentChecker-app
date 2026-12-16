@@ -2,8 +2,8 @@
 
 App desktop para conferir os ensaios do rig bateria / emulador (CMT-UPV): lê os
 arquivos do LabVIEW, do logger Keysight, do BMS Orion, da fonte Cinergia e as
-tabelas `.mat`, junta tudo num esquema único de sinais, calcula as trocas de
-calor e aponta trechos suspeitos.
+tabelas `.mat`, sincroniza as fontes de dados, junta tudo num esquema único de
+sinais e aponta trechos suspeitos.
 
 Os arquivos dos ensaios **nunca são alterados**: o painel só lê.
 
@@ -24,25 +24,25 @@ Não é preciso ter Python instalado.
 
 ## Como usar
 
-1. **Abrir pasta…** e escolha uma pasta com ensaios (`Pump Tests`,
-   `DETEBAT Tests`, `HIL_v2`, ou a pasta-mãe de todas). Pastas que começam com
-   `aNNN`/`pNNN` contam como um ensaio; fora delas, cada arquivo de dados é um
-   ensaio.
+1. **Abrir pasta…**: escolha a pasta (`Pump Tests`, `DETEBAT Tests`,
+   `HIL_v2` ou a pasta-mãe), marque se **cada pasta com arquivos de dados é um
+   ensaio** (junta os arquivos dela) ou deixe desmarcado para cada arquivo ser
+   um ensaio, e escolha o **perfil de verificação**.
 2. Clique num ensaio. Ele é lido em segundo plano (arquivos que estão só na
    nuvem do OneDrive são baixados nessa hora).
 3. O app tem três áreas (abas no alto):
    - **🧪 Ensaios**: abrir e verificar ensaios. Abas **Gráficos** (definidos
      em `graficos.yaml`; faixas vermelhas/laranja marcam trechos com
      erro/aviso), **Alertas** (duplo clique leva o gráfico ao trecho),
-     **Resumo** (características, energias, regras avaliadas e por que algumas
-     não foram, arquivos, mapeamento) e **Explorar sinais**.
-   - **⚙ Configuração**: tudo o que o app verifica e lê, sempre gravado em
-     arquivos YAML. Abas **Perfis** (o que é o perfil, quando vale,
-     parâmetros e variáveis), **Verificações** (criar, editar, duplicar,
-     excluir e testar regras pelo formulário, com dica em cada campo e em
-     cada tipo, ou editar o YAML do perfil direto), **Mapeamento de colunas**,
-     **Leitura de arquivos** (`leitura.yaml`), **Gráficos** (`graficos.yaml`),
-     **Calor e fluido** (`thermal.yaml`) e **Sinais** (`signals.yaml`).
+     **Resumo** (características, fontes de dados e como cada uma foi
+     alinhada, regras avaliadas e por que algumas não foram, colunas e sinais)
+     e **Explorar sinais**.
+   - **⚙ Configuração**: tudo o que o app lê e verifica, sempre gravado em
+     arquivos YAML, na ordem em que é usado: **1. Leitura de arquivos**
+     (`leitura.yaml`), **2. Sinais** (`signals.yaml`), **3. Perfis**
+     (parâmetros e variáveis), **4. Verificações** (criar, editar e testar
+     regras pelo formulário ou no YAML) e **5. Gráficos** (`graficos.yaml`).
+     Cada aba tem uma caixa **Como funciona**.
    - **❓ Ajuda**: guia de uso, como o app funciona, tipos de regra e todas as
      funções das expressões, formatos lidos e onde ficam os arquivos.
 4. **Verificar todos** roda as regras em todos os ensaios da pasta e pinta a
@@ -54,18 +54,42 @@ Não é preciso ter Python instalado.
 Linha de comando (útil para processar muitos ensaios):
 
 ```
-PainelEnsaios relatorio "<pasta>" -o relatorios [--filtro a03] [--sem-orion]
+PainelEnsaios relatorio "<pasta>" -o relatorios [--filtro a03] [--sem-orion] [--arquivos]
               [--perfil "Nome do perfil" | --perfil meu_perfil.yaml] [--config <pasta>]
 ```
+
+## Fontes de dados e sinais
+
+Cada arquivo de um ensaio é ligado a uma **fonte de dados** (LabVIEW, logger
+Keysight, Orion, fonte Cinergia…) pelo nome, em `leitura.yaml`:
+
+```yaml
+fontes_de_dados:
+  labview: {arquivo: 'labview', principal: true}
+  logger:  {arquivo: 'logger', leitor: keysight}
+  orion:   {arquivo: 'orion', preferir: [.mat, .csv]}
+  source:  {arquivo: 'source', leitor: cinergia, janela_s: 3600}
+```
+
+`arquivo` é uma expressão regular sobre o nome; `leitor` diz o formato (sem ele
+o app reconhece pelo conteúdo). Se o mesmo arquivo existe em `.csv` e `.mat`,
+vale o `.csv`. Cada fonte é lida como uma tabela no tempo e as colunas viram
+**sinais** pelos `aliases` de `signals.yaml`, que são uma ordem de preferência
+(o primeiro alias com dados ganha). Coluna sem alias fica com o nome original e
+gera o aviso L04.
+
+As fontes são sincronizadas com a **principal** pela variação de um sinal que
+as duas têm (`sincronizar.sinais`, padrão `V_mod`, a tensão da bateria), numa
+janela de ±`janela_s` em torno do que os relógios dizem, e unidas no eixo de
+tempo da principal. O ensaio tem bateria quando existem colunas de células.
 
 ## Perfis de verificação
 
 Um **perfil** (arquivo `.yaml`) diz quais regras rodam, com que limites e
-nível, e para quais ensaios vale (padrão de nome, ex. `a03*`, e tipo:
-`labview`, `legacy`, `logger`, `hil`). No modo **Automático** cada ensaio usa o
-perfil de maior prioridade que serve para ele. O perfil *Padrão* vem com o
-app; para mudá-lo use **Duplicar** (ou salve: o app grava uma cópia com o mesmo
-nome na pasta de configuração; **Excluir** a cópia volta ao original).
+nível. É escolhido à mão ao abrir a pasta (ou na barra da área Ensaios) e vale
+para todos os ensaios da lista. O perfil *Padrão* vem com o app; para mudá-lo
+use **Duplicar** (ou salve: o app grava uma cópia com o mesmo nome na pasta de
+configuração; **Excluir** a cópia volta ao original).
 
 **Nenhuma regra está escrita no programa.** O código só sabe executar tipos
 genéricos de regra; todas as regras concretas (códigos, títulos, limites,
@@ -77,38 +101,20 @@ mensagens) estão no perfil. Um perfil tem `parametros` (limites com nome),
 | `faixa` | sinal/expressão deve ficar entre mín e máx |
 | `condicao` | quando A vale, B deve valer (por trechos) |
 | `trechos` | cada trecho em que A vale é julgado por inteiro (ex. aquecedor ligado → saída sobe) |
-| `ensaio` | uma condição sobre o ensaio inteiro (médias, máximos, energias) |
+| `ensaio` | uma condição sobre o ensaio inteiro (médias, máximos, subidas) |
 | `causa_efeito` | se A ocorre, o sinal B deve subir/descer dentro de um tempo |
-| `nome_ensaio` | um valor medido deve bater com o nome (ex. `CF`, `TA`) |
-| `sinais_obrigatorios` | sinais que devem existir, por tipo de ensaio |
-| `notas_leitura` | avisos do leitor, do alinhamento e erros do Orion |
+| `sinais_obrigatorios` | sinais que devem existir |
+| `notas_leitura` | avisos do leitor, do alinhamento, colunas sem sinal e erros do Orion |
 
 Campos comuns: `se` (só roda se a condição vale), `para_cada` (repete a
 regra para cada sinal que casa com um padrão, ex. `T_*`; o sinal vira `x`),
-`tipos_ensaio`, `mensagem` com `{expressão:formato}`. A lista completa de
+`mensagem` com `{expressão:formato}`. A lista completa de
 funções e variáveis está na aba Ajuda.
-
-## Mapeamento de colunas
-
-O reconhecimento automático usa os aliases de `signals.yaml`. Na aba
-**Mapeamento** as mudanças vão para `mapeamento.yaml` (pasta de configuração),
-que tem prioridade sobre os aliases:
-
-```yaml
-sinais:            # sinais novos
-  p_tanque_bar: {label: Pressão no tanque, unit: bar, group: tanque}
-colunas:
-  - {coluna: CAUDAL_VOLUM, sinal: flow_lpm, escopo: "a01*", offset: 5.0}
-  - {coluna: T4, ignorar: true}
-```
-
-`valor = bruto × escala + offset`; `escopo` é um padrão do nome do ensaio
-(`*` = todos). Perfis e mapeamento podem ser exportados e importados.
 
 ## Pasta de configuração
 
 **Configuração → Pasta de configuração…** escolhe onde o app grava perfis
-(`perfis/*.yaml`) e o mapeamento. Uma pasta no OneDrive deixa a mesma
+(`perfis/*.yaml`) e os arquivos editados. Uma pasta no OneDrive deixa a mesma
 configuração nos dois computadores. Padrão: `~/.painel_ensaios/`.
 
 ## Configuração (sem mexer no código)
@@ -121,9 +127,8 @@ editados no app (área Configuração).
 
 | Arquivo | O que controla |
 |---|---|
-| `signals.yaml` | Esquema único de sinais e os **aliases** (nomes de coluna de cada arquivo). Coluna nova ou renomeada → acrescente um alias. |
-| `thermal.yaml` | Propriedades do glicol 50/50, potência nominal do aquecedor, **elementos** de troca de calor (sensores de entrada/saída e vazão) e balanços. |
-| `leitura.yaml` | O que é um ensaio (padrão de pasta), papel de cada arquivo pelo nome, leitura do nome (TA, CF…), tipos de ensaio, arquivos auxiliares, sincronização e fuso horário. |
+| `leitura.yaml` | Fontes de dados (arquivo → fonte, leitor, principal), extensões preferidas, sincronização e fuso horário. |
+| `signals.yaml` | Esquema único de sinais e os **aliases** em ordem de preferência. Coluna nova ou renomeada → acrescente um alias. |
 | `graficos.yaml` | Painéis da aba Gráficos e do relatório HTML. |
 | `perfis/*.yaml` | Perfis: parâmetros, variáveis e todas as regras. |
 
@@ -131,18 +136,17 @@ editados no app (área Configuração).
 
 | Código | Regra |
 |---|---|
-| L01–L03 | Notas de leitura, alinhamento incerto com Orion/fonte, erros do Orion (CSV de DTC). |
-| Q01 | Sinais esperados ausentes para o tipo de ensaio. |
+| L01–L03 | Notas de leitura, alinhamento incerto entre fontes de dados, erros do Orion (CSV de DTC). |
+| L04 | Colunas sem sinal definido (ficam com o nome original). |
+| Q01 | Sinais esperados ausentes (com e sem bateria). |
 | Q02 | Valores sentinela 9,9e37 (sensor aberto). |
 | Q03 | Coluna sempre zero (ex. vazão não registrada). |
 | Q04/Q05 | Tempo não crescente; buracos na aquisição. |
 | Q06 | Valores fora da faixa física. |
 | Q07 | Saltos bruscos de temperatura. |
 | Q08 | Sensor travado (ou coluna que guarda um setpoint). |
-| Q09 | T ambiente medida diferente da TA do nome do ensaio. |
 | Q10 | Medidor de vazão sem leitura (constante; −5 L/min = 0 V no medidor). |
-| F01 | Duty ligado, mas a temperatura de saída do aquecedor não sobe. |
-| F02 | Potência medida no aquecedor vs. duty × potência nominal. |
+| F01 | Duty ligado (≥ `aquecedor_duty_teste_pct`), mas a saída do aquecedor não sobe `aquecedor_subida_min_K` acima do retorno. |
 | F03 | ΔT no aquecedor com duty 0 (offset ou sensor errado). |
 | F04 | Bomba ligada sem vazão. |
 | F05 | Válvula do chiller aberta sem resfriamento. |
@@ -150,16 +154,17 @@ editados no app (área Configuração).
 | F07/F08 | Sensor de célula fora do padrão; dispersão grande entre células. |
 | F09 | ΔT da cold plate com sinal incoerente com a temperatura da bateria (sensores trocados?). |
 | F10 | Orion com erro ativo durante o ensaio. |
-| F11 | Circulação real vs. medidor de vazão: compara a variação da entrada da cold plate e o quanto as células se afastam do fluido. Erro se há sinais de circulação com o medidor sem leitura (F11); aviso se o nome diz CF mas o fluido parece parado (F11b); info nos casos sem CF no nome (F11c/F11d). |
-| B01 | Resíduo dos balanços de energia configurados. |
+| F11 | Circulação real vs. medidor de vazão: erro se há sinais de circulação com o medidor sem leitura (F11); aviso se o fluido parece parado (F11b); info se não há efeito claro (F11c). |
 
 ## Alinhamento temporal
 
-O LabVIEW grava só um contador relativo. O início é estimado pela data de
-modificação do arquivo (fim da gravação) menos a duração e refinado pela
-correlação das variações de tensão do pack (`V_MOD` × tensão do Orion) numa
-janela de ±10 min. O logger Keysight e o Orion têm relógio próprio; a fonte
-Cinergia só tem a hora do dia e herda a data dos outros arquivos.
+O LabVIEW grava só um contador relativo. Sem outra fonte com relógio, o início
+é estimado pela data de modificação do arquivo (fim da gravação) menos a
+duração. Com outras fontes, cada uma é alinhada à principal pela correlação das
+variações de `V_mod` (ou `flow_lpm`) e, se a principal não tem relógio, ela herda
+o relógio de uma fonte bem correlacionada. A fonte Cinergia só tem a hora do dia
+(herda a data); no a032 o relógio dela está ~54 min adiantado em relação ao
+LabVIEW, por isso a janela dela é de ±1 h.
 
 ## Pontos a confirmar
 
@@ -177,10 +182,10 @@ python -m painel_ensaios                     # abre o app
 pyinstaller packaging/painel.spec --noconfirm   # executável local em dist/
 ```
 
-Para publicar uma versão: `git tag v0.1.1 && git push --tags`. O GitHub gera
+Para publicar uma versão: `git tag v0.4.0 && git push --tags`. O GitHub gera
 os executáveis e anexa à release.
 
 Estrutura: `io/readers.py` (formatos), `schema.py` (aliases), `model.py`
 (descoberta, carregamento, junção de arquivos), `sync.py` (alinhamento),
-`heat.py` (Q = ṁ·cp·ΔT), `checks.py` (regras), `panels.py` (gráficos),
+`expr.py` (expressões), `rules.py` (tipos de regra), `checks.py` (regras), `panels.py` (gráficos),
 `report.py` (HTML), `gui/app.py` (app).

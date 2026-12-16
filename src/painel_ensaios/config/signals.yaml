@@ -1,11 +1,21 @@
-# Esquema único de sinais do painel.
+# SINAIS: o nome único de cada medida, usado nos gráficos e nas regras.
 #
-# Cada sinal canônico tem: rótulo (para os gráficos), unidade, grupo e a lista
-# de aliases, ou seja, os nomes de coluna que aparecem nos arquivos.
-# Quando aparecer um nome novo num ensaio, basta acrescentá-lo em "aliases".
-# A comparação ignora maiúsculas/minúsculas, espaços, "_" e "()".
+# Como funciona
+# - Cada arquivo (fonte de dados) é lido e cada coluna é comparada com os
+#   "aliases" abaixo. A coluna que casar vira o sinal (ex. a coluna CAUDAL_VOLUM
+#   do LabVIEW vira flow_lpm). A comparação ignora maiúsculas/minúsculas,
+#   espaços, "_" e "()".
+# - A lista de aliases é uma ordem de PREFERÊNCIA: se duas colunas (da mesma
+#   fonte ou de fontes diferentes) casam com o mesmo sinal, vale a que aparece
+#   primeiro na lista. Se ela estiver vazia (só zeros ou sem valores), usa-se a
+#   seguinte. Ex.: I_bat usa a corrente do Orion e, sem Orion, a da fonte.
+# - Coluna que não casa com nenhum alias continua disponível com o nome
+#   original (no "Explorar sinais" e nas regras) e gera um aviso (regra L04).
+# - Isto vale para todos os ensaios: configure antes de ler os arquivos.
 #
-# "confirmar: true" marca mapeamentos que ainda são palpites.
+# Campos: label (nome nos gráficos), unit (unidade), group (grupo do gráfico),
+# aliases (nomes de coluna, em ordem de preferência), confirmar: true (mapeamento
+# ainda a confirmar; aparece com "(?)").
 
 signals:
   # ---------------- Atuadores ----------------
@@ -144,10 +154,11 @@ signals:
     group: bateria
     aliases: [TDiagonalPuerta]
   V_mod:
+    # mesma grandeza em qualquer fonte: é o sinal usado para sincronizar as fontes
     label: Tensão do pack
     unit: V
     group: eletrico
-    aliases: [V_MOD, BatteryVoltage]
+    aliases: [V_MOD, BatteryVoltage, PackVoltage, "Pack Voltage", V_source]
   I_bat:
     label: Corrente do pack
     unit: A
@@ -159,23 +170,14 @@ signals:
     group: eletrico
     aliases: [PackStateOfCharge_SOC_, "Pack State of Charge (SOC)"]
 
-  V_pack_orion:
-    label: Tensão do pack (Orion)
-    unit: V
-    group: eletrico
-    aliases: [PackVoltage, "Pack Voltage"]
   orion_errors:
     label: Erros ativos no Orion
     unit: "-"
     group: eletrico
     aliases: [ErrorsPresent, "Errors Present"]
-  V_source:
-    label: Tensão da fonte
-    unit: V
-    group: eletrico
-    aliases: [V_source]
   I_source:
-    label: Corrente da fonte
+    # sinal oposto ao do Orion (a032: correlação −1,00), por isso não é alias de I_bat
+    label: Corrente da fonte Cinergia
     unit: A
     group: eletrico
     aliases: [I_source]
@@ -197,7 +199,7 @@ signals:
     group: pressao
     aliases: [P_OUT]
 
-# Famílias de sinais numerados (geradas automaticamente):
+# Famílias de sinais numerados (geradas automaticamente a partir do nome da coluna):
 #   T_cell_NN  <- BTn, PTn   (temperaturas das células, n = 1..30)
 #   T_plate_N  <- CPn        (temperaturas da cold plate, n = 1..5)
 patterns:
@@ -212,7 +214,8 @@ patterns:
     unit: °C
     group: bateria
 
-# Colunas de tempo reconhecidas (em ordem de preferência).
+# Colunas de tempo reconhecidas (em ordem de preferência): viram o eixo de tempo
+# da fonte de dados (ms = milissegundos, s = segundos).
 time_columns:
   ms: ['TickTime(ms)', 'Tick(ms)', 'TickTime_ms_', 'Tick_ms_']
   s: ['Time', 'CalculatedTime']

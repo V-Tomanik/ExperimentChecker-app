@@ -1,9 +1,15 @@
-# Gráficos da aba Ensaios e do relatório HTML, de cima para baixo.
-# sinais / sinais_y2: nomes de sinais (aceitam * e ?), no eixo esquerdo / direito.
-# tracejado: sinais desenhados com linha tracejada.
-# faixa_celulas: desenha a faixa mín–máx e a mediana das células.
-# calor: desenha os elementos de calor (W), a energia acumulada (kJ, eixo direito),
-#        duty × potência nominal e os resíduos dos balanços.
+# GRÁFICOS: painéis da aba Ensaios › Gráficos e do relatório HTML.
+#
+# Como funciona
+# - Cada item de "paineis" é um gráfico, na ordem em que aparece (de cima para baixo).
+# - sinais: nomes de sinais (de Configuração › Sinais) no eixo esquerdo.
+#   Aceitam * e ? (ex. "T_plate_*"). Sinal que o ensaio não tem é ignorado;
+#   um painel sem nenhum sinal não aparece.
+# - sinais_y2 / unidade_y2: sinais e unidade do eixo direito.
+# - tracejado: sinais desenhados com linha tracejada.
+# - faixa_celulas: true desenha a faixa mín–máx e a mediana das células (T_cell_*),
+#   sem os sensores que fogem mais de "celulas_outlier_K" da mediana.
+# - Os trechos com alerta aparecem pintados (vermelho = erro, laranja = aviso).
 
 celulas_outlier_K: 5            # a faixa das células ignora sensores que fogem mais que isto da mediana
 celulas_faixa_valida: [-30, 95] # valores fora disto não entram na faixa
@@ -28,15 +34,13 @@ paineis:
     unidade_y2: "L/min  |  Hz"
     sinais_y2: [flow_lpm, flow_tank_lpm, flow_cp_set_lpm, pump_hz]
     tracejado: [pump_hz, flow_cp_set_lpm]
-  - chave: calor
-    titulo: Trocas de calor
-    unidade: W
-    unidade_y2: kJ acumulado
-    calor: true
   - chave: eletrico
     titulo: Elétrico
     unidade: V
-    sinais: [V_mod, V_pack_orion, V_source]
+    sinais: [V_mod]
     unidade_y2: "A  |  %"
     sinais_y2: [I_bat, soc_pct]
     tracejado: [soc_pct]
+
+# Sinais com mínimo e máximo no Resumo Excel (uma coluna "<sinal>_min" e "<sinal>_max").
+resumo: [duty_pct, valve_pct, flow_lpm, flow_tank_lpm, pump_hz, T_amb, I_bat, V_mod]

@@ -5,7 +5,7 @@ Ordem de busca (o último vence, chave a chave):
 2. ~/.painel_ensaios/*.yaml
 3. pasta "painel_config" ao lado do executável (ou do diretório atual)
 4. a pasta de configuração escolhida no app (``set_user_dir``), onde o app
-   também grava perfis (perfis/*.yaml) e o mapeamento (mapeamento.yaml)
+   também grava perfis (perfis/*.yaml) e as cópias editadas dos .yaml
 """
 from __future__ import annotations
 
@@ -17,13 +17,13 @@ from pathlib import Path
 import yaml
 
 PKG_CONFIG = Path(__file__).resolve().parent / "config"
-FILES = ("signals", "thermal", "leitura", "graficos")
+FILES = ("signals", "leitura", "graficos")
 DEFAULT_USER_DIR = Path.home() / ".painel_ensaios"
 _USER_DIR: Path | None = None
 
 
 def set_user_dir(path) -> None:
-    """Define a pasta de configuração do usuário (onde o app salva perfis e mapeamento)."""
+    """Define a pasta de configuração do usuário (onde o app salva perfis e arquivos .yaml editados)."""
     global _USER_DIR
     _USER_DIR = Path(path) if path else None
     reload()

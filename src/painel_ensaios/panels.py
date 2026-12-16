@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from . import heat, schema
+from . import schema
 from .checks import Report
 
 
@@ -63,15 +63,13 @@ def _dashed(sig, pats) -> bool:
     return any(fnmatch.fnmatchcase(sig, p) for p in pats or [])
 
 
-def build(rep: Report, smooth_s: float = 30.0) -> list[Panel]:
+def build(rep: Report) -> list[Panel]:
     from . import config
     gcfg = config.load("graficos")
     e = rep.ensaio
     panels: list[Panel] = []
     for spec in gcfg.get("paineis") or []:
         title = spec.get("titulo", spec.get("chave", ""))
-        if spec.get("calor"):
-            title += f" (média móvel {smooth_s:.0f} s)"
         p = Panel(spec.get("chave", title), title, spec.get("unidade", ""), y2label=spec.get("unidade_y2", ""))
         dash = spec.get("tracejado") or []
         if spec.get("faixa_celulas"):
@@ -88,20 +86,6 @@ def build(rep: Report, smooth_s: float = 30.0) -> list[Panel]:
             p.traces.append(_tr(e, s, dash=_dashed(s, dash)))
         for s in _expand(e, spec.get("sinais_y2")):
             p.traces.append(_tr(e, s, axis="y2", dash=_dashed(s, dash)))
-        if spec.get("calor"):
-            t = e.df["t_s"].to_numpy()
-            for el in rep.elements.values():
-                name = el.label + (" (?)" if el.confirmar else "")
-                p.traces.append(Trace(name, el.Q.to_numpy(dtype=float), "W"))
-                q = np.nan_to_num(el.Q.to_numpy(dtype=float))
-                cum = np.concatenate([[0], np.cumsum(0.5 * (q[1:] + q[:-1]) * np.diff(t))]) / 1000
-                p.traces.append(Trace(f"{name}, energia", cum, "kJ", dash=True, axis="y2"))
-            exp = heat.heater_expected_W(e)
-            if exp is not None and rep.elements:
-                p.traces.append(Trace("Aquecedor: duty × P nominal", heat.smooth(exp, t, smooth_s).to_numpy(), "W",
-                                      dash=True))
-            for b in rep.balances.values():
-                p.traces.append(Trace(f"Resíduo: {b.label}", b.residual.to_numpy(dtype=float), "W", dash=True))
         if p.traces or p.band:
             panels.append(p)
     return panels

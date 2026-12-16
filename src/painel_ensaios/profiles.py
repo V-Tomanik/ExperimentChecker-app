@@ -9,23 +9,20 @@ Formato::
 
     nome: Rig réplica
     descricao: ensaios do tanque emulador
-    aplica_a:
-      ensaios: ["r*", "T*"]     # padrões do nome do ensaio
-      tipos: [labview]          # tipos de ensaio (vazio = todos)
-    prioridade: 10              # maior vence quando dois perfis servem
     parametros:                 # limites com nome, usados nas expressões
       vazao_min_lpm: 0.3
     variaveis:                  # expressões com nome, reutilizáveis
       aquecedor_ligado: duty_pct >= 10 e flow_lpm >= vazao_min_lpm
     regras:                     # ver rules.py (tipos) e a aba Ajuda
       - {id: U01, nome: ..., tipo: faixa, valor: T_heater_out, max: 70, nivel: erro}
-    calor:                      # opcional: sobrepõe elementos/balanços do thermal.yaml
-      elements: {...}
+    descricoes:                 # textos mostrados ao lado de parâmetros e variáveis
+      vazao_min_lpm: abaixo disto a vazão conta como nula
+
+O perfil é escolhido à mão (ao abrir a pasta ou na barra da área Ensaios).
 """
 from __future__ import annotations
 
 import copy
-import fnmatch
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,7 +31,6 @@ from . import config, expr, rules
 
 PKG_DIR = config.PKG_CONFIG / "perfis"
 SUBDIR = "perfis"
-AUTO = "Automático"
 HEADER = ("Perfil de verificação do Painel de ensaios.\n"
           "Pode ser editado no app (aba Verificações) ou à mão. Detalhes na aba Ajuda.")
 
@@ -55,13 +51,6 @@ class Profile:
         return str(self.data.get("descricao") or "")
 
     @property
-    def prioridade(self) -> float:
-        try:
-            return float(self.data.get("prioridade", 0))
-        except (TypeError, ValueError):
-            return 0.0
-
-    @property
     def regras(self) -> list[dict]:
         return self.data.setdefault("regras", []) or []
 
@@ -79,21 +68,9 @@ class Profile:
             v = self.data["variaveis"] = {}
         return v
 
-    def matches(self, name: str, family: str) -> bool:
-        ap = self.data.get("aplica_a") or {}
-        pats = ap.get("ensaios") or ["*"]
-        tipos = ap.get("tipos") or []
-        if tipos and family not in tipos:
-            return False
-        return any(fnmatch.fnmatch(name.lower(), str(p).lower()) for p in pats)
-
-    def thermal(self) -> dict:
-        return config.deep_merge(config.load("thermal"), self.data.get("calor") or {})
-
     def copy(self, nome: str) -> "Profile":
         d = copy.deepcopy(self.data)
         d["nome"] = nome
-        d.setdefault("prioridade", 0)
         return Profile(d)
 
 
@@ -129,7 +106,7 @@ def validate(data: dict) -> list[str]:
             expr.parse(v)
         except expr.ExprError as ex:
             errs.append(f"variável {k}: {ex}")
-    for k in ("parametros", "variaveis", "calor", "aplica_a"):
+    for k in ("parametros", "variaveis", "descricoes"):
         if k in data and data[k] is not None and not isinstance(data[k], dict):
             errs.append(f"'{k}' deve ser um dicionário")
     return errs
@@ -177,16 +154,9 @@ def default() -> Profile:
     return get("Padrão") or Profile({"nome": "Padrão"}, builtin=True)
 
 
-def select(name: str, family: str, forced: str | None = None) -> Profile:
-    """Perfil para um ensaio: o escolhido à mão ou o de maior prioridade que se aplica."""
-    if forced and forced != AUTO:
-        p = get(forced)
-        if p is not None:
-            return p
-    cands = [p for p in list_profiles() if not p.erros and p.matches(name, family)]
-    if not cands:
-        return default()
-    return max(cands, key=lambda p: (p.prioridade, not p.builtin))
+def get_or_default(nome: str | None) -> Profile:
+    """Perfil pelo nome; sem nome (ou nome que não existe) usa o Padrão."""
+    return (get(nome) if nome else None) or default()
 
 
 def slug(nome: str) -> str:

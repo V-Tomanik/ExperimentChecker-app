@@ -1,8 +1,8 @@
-"""Perfis, regras sem programação, expressões e mapeamento de colunas."""
+"""Perfis, regras sem programação e expressões."""
 import numpy as np
 import pytest
 
-from painel_ensaios import checks, config, expr, mapping, model, profiles, rules
+from painel_ensaios import checks, expr, model, profiles, rules
 
 
 def _load(tmp_tests, name):
@@ -41,7 +41,7 @@ def _rule(p, rid):
 def test_default_profile_runs_all_rules(tmp_tests):
     rep = checks.run(_load(tmp_tests, "p101"))
     assert rep.perfil == "Padrão"
-    assert {r.codigo for r in rep.runs} >= {"Q01", "F01", "F11", "B01"}
+    assert {r.codigo for r in rep.runs} >= {"Q01", "F01", "F11", "L04"}
     assert not {"U01", "U02"} & {r.codigo for r in rep.runs}   # exemplos vêm desligados
 
 
@@ -91,7 +91,7 @@ def test_trechos_and_para_cada(tmp_tests):
 
 
 def test_user_rules_all_types(tmp_tests):
-    e = _load(tmp_tests, "p102")      # aquecedor sem resposta, CF10 no nome
+    e = _load(tmp_tests, "p102")      # aquecedor sem resposta
     p = profiles.default().copy("Usuário")
     p.data["regras"] = [
         {"id": "U10", "nome": "faixa", "tipo": "faixa", "nivel": "erro", "valor": "duty_pct", "max": 60},
@@ -99,14 +99,12 @@ def test_user_rules_all_types(tmp_tests):
          "causa_duracao_s": 60, "efeito": "T_heater_out", "sentido": "sobe", "minimo": 0.5, "dentro_de_s": 300},
         {"id": "U12", "nome": "cond", "tipo": "condicao", "nivel": "aviso", "quando": "duty_pct > 40",
          "exigir": "T_heater_out - T_return > 0.5", "duracao_s": 120},
-        {"id": "U13", "nome": "nome", "tipo": "nome_ensaio", "nivel": "aviso", "parametro": "CF",
-         "valor": "flow_lpm", "estatistica": "mediana", "tolerancia": 0.5},
         {"id": "U14", "nome": "falta", "tipo": "faixa", "nivel": "erro", "valor": "pressao_x", "max": 3},
     ]
     assert profiles.validate(p.data) == []
     rep = checks.run(e, perfil=p)
     c = codes(rep)
-    assert {"U10", "U11", "U12"} <= c and "U13" not in c          # vazão bate com CF10
+    assert {"U10", "U11", "U12"} <= c
     u14 = next(r for r in rep.runs if r.codigo == "U14")
     assert not u14.avaliada and "pressao_x" in u14.motivo
     # o aquecedor bom responde: causa→efeito não dispara
@@ -123,14 +121,13 @@ def test_validation_messages():
             assert rules.help_of(tipo, f[0])
 
 
-def test_profile_save_import_and_auto_select(tmp_tests, tmp_path):
+def test_profile_save_and_import(tmp_tests, tmp_path):
     p = profiles.default().copy("Réplica")
-    p.data["aplica_a"] = {"ensaios": ["a1*"], "tipos": []}
-    p.data["prioridade"] = 5
     f = profiles.save(p)
     assert f.parent == profiles.user_dir()
-    assert profiles.select("a101_x", "labview").nome == "Réplica"
-    assert profiles.select("p101", "labview").nome == "Padrão"
+    assert profiles.get_or_default("Réplica").nome == "Réplica"
+    assert profiles.get_or_default(None).nome == "Padrão"
+    assert checks.run(_load(tmp_tests, "p101"), perfil="Réplica").perfil == "Réplica"
     out = profiles.export(p, tmp_path / "exportado.yaml")
     f.unlink()
     assert profiles.get("Réplica") is None
@@ -140,25 +137,3 @@ def test_profile_save_import_and_auto_select(tmp_tests, tmp_path):
     bad.write_text("nome: X\nregras:\n  - {id: U1, tipo: faixa}\n", encoding="utf-8")
     with pytest.raises(ValueError):
         profiles.import_file(bad)
-
-
-# ------------------------------------------------------------------ mapeamento
-def test_user_mapping_overrides_aliases(tmp_tests, tmp_path):
-    doc = mapping.MapDoc(sinais={"T_minha": {"label": "Minha", "unit": "°C", "group": "laco"}})
-    mapping.upsert(doc, mapping.MapRule("CAUDAL_VOLUM", "flow_lpm", escopo="p101*", escala=2.0, offset=1.0))
-    mapping.upsert(doc, mapping.MapRule("T_SAL_ENFRIA", "T_minha"))
-    mapping.upsert(doc, mapping.MapRule("V_MOD", ignorar=True))
-    mapping.save_user(doc)
-    e1, e2 = _load(tmp_tests, "p101"), _load(tmp_tests, "p102")
-    assert abs(np.nanmedian(e1.df["flow_lpm"]) - 21.0) < 0.3       # 10 × 2 + 1
-    assert abs(np.nanmedian(e2.df["flow_lpm"]) - 10.0) < 0.3       # escopo não se aplica
-    assert "T_minha" in e1.df and "V_mod" not in e1.df
-    row = next(c for c in e1.columns if c["coluna"] == "V_MOD")
-    assert row["origem"].startswith("ignorada")
-    from painel_ensaios import schema
-    assert schema.signal_info("T_minha").label == "Minha"
-    out = mapping.export(tmp_path / "map.yaml")
-    mapping.save_user(mapping.MapDoc())
-    assert "T_minha" not in _load(tmp_tests, "p101").df
-    path, n = mapping.import_file(out)
-    assert n == 3 and "T_minha" in _load(tmp_tests, "p101").df

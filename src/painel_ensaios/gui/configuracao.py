@@ -1,4 +1,4 @@
-"""Área Configuração: perfis, verificações (formulário + YAML), mapeamento e arquivos de configuração."""
+"""Área Configuração: leitura de arquivos, sinais, perfis, verificações (formulário + YAML) e gráficos."""
 from __future__ import annotations
 
 import copy
@@ -9,7 +9,6 @@ import yaml
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import checks, config, expr, profiles, rules, schema
-from .mapeamento import MapeamentoTab
 
 MONO = None
 
@@ -68,7 +67,6 @@ class ProfileSession(QtCore.QObject):
         self.prof: profiles.Profile | None = None
         self.dirty = False
         self.ensaio = None
-        self.smooth_s = 30.0
 
     def load(self, p: profiles.Profile):
         self.prof = profiles.Profile(copy.deepcopy(p.data), p.path, p.builtin, list(p.erros))
@@ -84,7 +82,7 @@ class ProfileSession(QtCore.QObject):
         self.state.emit()
 
     def evaluator(self):
-        ctx = checks.make_context(self.ensaio, self.prof, self.smooth_s)
+        ctx = checks.make_context(self.ensaio, self.prof)
         return ctx, checks.evaluator(ctx, self.prof)
 
 
@@ -325,41 +323,34 @@ class PerfisTab(QtWidgets.QWidget):
         self.s = session
         self._loading = False
         lay = QtWidgets.QVBoxLayout(self)
-        intro = QtWidgets.QLabel(
-            "Um <b>perfil</b> é um arquivo YAML com tudo o que o app verifica num tipo de ensaio: "
-            "<b>quando</b> ele vale (padrões de nome e tipos de ensaio), os <b>parâmetros</b> (limites com nome), "
-            "as <b>variáveis</b> (expressões reutilizáveis) e as <b>regras</b> (aba Verificações). "
-            "Na aba Ensaios, o modo <i>Automático</i> usa, para cada ensaio, o perfil de maior prioridade que serve.")
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
+        lay.addWidget(info_box(
+            "Um <b>perfil</b> é o conjunto de verificações que roda num ensaio. É um arquivo YAML com três partes: "
+            "os <b>parâmetros</b> (limites com nome, à esquerda), as <b>variáveis</b> (expressões com nome, à direita) "
+            "e as <b>regras</b> (aba Verificações), que usam os dois.",
+            "O perfil é escolhido à mão ao abrir a pasta (ou na barra da área Ensaios) e vale para todos os ensaios "
+            "da lista. O perfil <i>Padrão</i> vem com o app: ao salvar, o app grava uma cópia com o mesmo nome na "
+            "pasta de configuração, que passa a valer; excluir a cópia volta ao original. Use <b>Duplicar…</b> "
+            "para ter vários perfis (ex. um para o rig antigo e outro para o rig réplica).",
+            "Mudar o valor de um parâmetro muda todas as regras que o usam. Uma variável pode usar sinais, "
+            "parâmetros, funções e outras variáveis. A descrição aparece aqui e na Ajuda."))
 
-        box = QtWidgets.QGroupBox("Identificação e quando usar")
+        box = QtWidgets.QGroupBox("Identificação")
         form = QtWidgets.QFormLayout(box)
         self.ed_nome = QtWidgets.QLineEdit()
         self.ed_desc = QtWidgets.QLineEdit()
-        self.ed_ens = QtWidgets.QLineEdit(placeholderText="* = todos; ex. a03*, HIL*")
-        self.ed_tipos = QtWidgets.QLineEdit(placeholderText="vazio = todos; ex. labview, hil")
-        self.ed_prio = QtWidgets.QSpinBox(minimum=-100, maximum=100)
         tips = {
             self.ed_nome: "Nome que aparece nas listas e nos relatórios. Também vira o nome do arquivo.",
-            self.ed_desc: "Para que serve este perfil (texto livre).",
-            self.ed_ens: "Padrões do nome do ensaio, separados por vírgula. * = qualquer texto. "
-                         "Ex.: a03*, p0*, HIL*. O perfil só é escolhido automaticamente para esses ensaios.",
-            self.ed_tipos: "Tipos de ensaio (definidos em Leitura de arquivos › tipos_ensaio), separados por vírgula. "
-                           "Vazio = todos.",
-            self.ed_prio: "Quando mais de um perfil serve para um ensaio, vence o de maior prioridade.",
+            self.ed_desc: "Para que serve este perfil (texto livre); aparece ao escolher o perfil.",
         }
         for w, t in tips.items():
             w.setToolTip(t)
-        for lab, w in (("Nome", self.ed_nome), ("Descrição", self.ed_desc), ("Nomes de ensaio", self.ed_ens),
-                       ("Tipos de ensaio", self.ed_tipos), ("Prioridade", self.ed_prio)):
+        for lab, w in (("Nome", self.ed_nome), ("Descrição", self.ed_desc)):
             row = QtWidgets.QHBoxLayout()
             row.addWidget(w, 1)
             row.addWidget(help_label(tips[w]))
             form.addRow(lab + ":", row)
-        for w in (self.ed_nome, self.ed_desc, self.ed_ens, self.ed_tipos):
+        for w in (self.ed_nome, self.ed_desc):
             w.textEdited.connect(self._edited)
-        self.ed_prio.valueChanged.connect(self._edited)
         lay.addWidget(box)
 
         split = QtWidgets.QSplitter()
@@ -393,12 +384,8 @@ class PerfisTab(QtWidgets.QWidget):
             return
         self._loading = True
         d = p.data
-        ap = d.get("aplica_a") or {}
         self.ed_nome.setText(p.nome)
         self.ed_desc.setText(p.descricao)
-        self.ed_ens.setText(", ".join(map(str, ap.get("ensaios") or ["*"])))
-        self.ed_tipos.setText(", ".join(map(str, ap.get("tipos") or [])))
-        self.ed_prio.setValue(int(p.prioridade))
         descr = d.get("descricoes") or {}
         self.params.set(p.parametros, descr)
         self.vars.set(p.variaveis, descr)
@@ -411,8 +398,8 @@ class PerfisTab(QtWidgets.QWidget):
         d = self.s.prof.data
         d["nome"] = self.ed_nome.text().strip()
         d["descricao"] = self.ed_desc.text().strip()
-        d["aplica_a"] = {"ensaios": _split(self.ed_ens.text()) or ["*"], "tipos": _split(self.ed_tipos.text())}
-        d["prioridade"] = int(self.ed_prio.value())
+        d.pop("aplica_a", None)
+        d.pop("prioridade", None)
         pv, pd_ = self.params.get(numeric=True)
         vv, vd = self.vars.get(numeric=False)
         d["parametros"], d["variaveis"] = pv, vv
@@ -459,6 +446,16 @@ class VerificacoesTab(QtWidgets.QWidget):
         self._widgets: dict = {}
         self._last_expr = None
         lay = QtWidgets.QVBoxLayout(self)
+        lay.addWidget(info_box(
+            "Cada linha da tabela é uma <b>regra</b> do perfil em edição. Marque <i>Ativa</i> para ligar ou desligar; "
+            "clique numa regra para editá-la no formulário à direita (passe o mouse em cada campo ou no ⓘ para "
+            "ver o que ele faz). <b>➕ Nova regra</b> mostra os tipos, cada um com a sua explicação.",
+            "<b>✔ Aplicar</b> guarda a regra no perfil em edição; <b>▶ Testar</b> roda a regra no ensaio aberto na "
+            "área Ensaios, sem salvar. Nada vale de verdade até clicar <b>💾 Salvar</b> no alto. "
+            "<b>YAML do perfil</b> mostra o arquivo inteiro para ler ou editar direto.",
+            "Nas expressões: sinais (aba Sinais), parâmetros e variáveis (aba Perfis), números, + − × ÷, "
+            "comparações, <i>e / ou / não</i> e as funções da Ajuda. A lista <i>Nomes disponíveis</i> mostra tudo "
+            "o que dá para usar; duplo clique insere o nome.", aberto=False))
         top = QtWidgets.QHBoxLayout()
         self.btn_form = QtWidgets.QPushButton("Formulário")
         self.btn_yaml = QtWidgets.QPushButton("YAML do perfil")
@@ -907,8 +904,8 @@ class VerificacoesTab(QtWidgets.QWidget):
         self._empty_editor()
 
     # ------------------------------------------------------------------ nomes e testes
-    def set_ensaio(self, e, smooth_s):
-        self.s.ensaio, self.s.smooth_s = e, smooth_s
+    def set_ensaio(self, e):
+        self.s.ensaio = e
         self._fill_names()
         for i in range(self.table.rowCount()):
             self.table.item(i, 5).setText("")
@@ -1011,15 +1008,75 @@ def _run_html(name, run) -> str:
 # ====================================================================== arquivos de configuração
 FILE_INFO = {
     "leitura": ("Leitura de arquivos",
-                "O que é um ensaio (padrão da pasta), papel de cada arquivo pelo nome (principal, logger, Orion, "
-                "fonte, ignorar), leitura do nome do ensaio (TA, CF…), tipos de ensaio, arquivos auxiliares e "
-                "sincronização, fuso horário."),
-    "signals": ("Sinais", "Lista de sinais do app: nome, rótulo, unidade, grupo e os nomes de coluna (aliases) que "
-                          "viram cada sinal. Para casos pontuais, prefira a aba Mapeamento de colunas."),
-    "thermal": ("Calor e fluido", "Propriedades do fluido (glicol 50/50), potência nominal do aquecedor, elementos de "
-                                  "troca de calor (sensores de entrada/saída e vazão) e balanços de energia."),
-    "graficos": ("Gráficos", "Quais gráficos aparecem na aba Ensaios e no relatório, e com quais sinais."),
+                "Como os arquivos de um ensaio viram um dataset único.",
+                "<ol><li>Ao abrir uma pasta você escolhe se <b>cada pasta com dados é um ensaio</b> (junta os "
+                "arquivos dela) ou se <b>cada arquivo é um ensaio</b>. São lidos os arquivos de "
+                "<code>extensoes</code>; se o mesmo arquivo existe em .csv e .mat, vale a ordem de "
+                "<code>preferir</code>.</li>"
+                "<li>Cada arquivo é ligado a uma <b>fonte de dados</b> (um equipamento: LabVIEW, logger Keysight, "
+                "Orion, fonte Cinergia…) pela expressão regular <code>arquivo</code>; vale a primeira que casar. "
+                "<code>leitor</code> diz o formato (opcional: sem ele o app reconhece pelo conteúdo); "
+                "<code>leitor: ignorar</code> descarta o arquivo.</li>"
+                "<li>Cada fonte é lida como uma tabela no tempo e as colunas viram sinais (aba Sinais).</li>"
+                "<li>A fonte <code>principal: true</code> é a referência de tempo. As outras são "
+                "<b>sincronizadas</b> com ela pelo primeiro sinal de <code>sincronizar.sinais</code> que as duas "
+                "têm (ex. <code>V_mod</code>, a tensão da bateria, que é a mesma em qualquer fonte), buscando o "
+                "atraso em ±<code>janela_s</code> em torno do que os relógios dizem.</li>"
+                "<li>Tudo é unido no eixo de tempo da principal. Sinal presente em mais de uma fonte: vale o alias "
+                "de maior preferência (aba Sinais).</li></ol>"),
+    "signals": ("Sinais",
+                "O nome único de cada medida e as colunas que viram esse sinal.",
+                "<ul><li>Cada sinal tem <code>label</code> (nome nos gráficos), <code>unit</code>, <code>group</code> "
+                "e <code>aliases</code>: os nomes de coluna dos arquivos que viram esse sinal (sem diferenciar "
+                "maiúsculas, espaços, _ e parênteses).</li>"
+                "<li>A lista de aliases é uma <b>ordem de preferência</b>: se duas colunas casam com o mesmo sinal "
+                "(na mesma fonte ou em fontes diferentes), vale a primeira da lista que tiver dados.</li>"
+                "<li>Coluna que não casa com nenhum alias continua disponível com o <b>nome original</b> e gera o "
+                "aviso L04. Para dar um nome a ela, acrescente-a aos aliases de um sinal (ou crie um sinal).</li>"
+                "<li><code>patterns</code> gera sinais numerados (ex. BT1…BT30 → T_cell_01…30); "
+                "<code>time_columns</code> diz quais colunas são o tempo.</li>"
+                "<li>Vale para todos os ensaios: configure antes de ler. Ao salvar, o ensaio aberto é relido.</li></ul>"),
+    "graficos": ("Gráficos",
+                 "Os gráficos da área Ensaios e do relatório HTML.",
+                 "<ul><li>Cada item de <code>paineis</code> é um gráfico, de cima para baixo.</li>"
+                 "<li><code>sinais</code> (eixo esquerdo) e <code>sinais_y2</code> (eixo direito) aceitam * e ? "
+                 "(ex. <code>T_plate_*</code>); sinais que o ensaio não tem são ignorados.</li>"
+                 "<li><code>tracejado</code>: sinais com linha tracejada; <code>faixa_celulas: true</code> desenha a "
+                 "faixa mín–máx e a mediana das células, sem as que fogem mais de <code>celulas_outlier_K</code>.</li>"
+                 "<li><code>resumo</code>: sinais com mínimo e máximo no Resumo Excel.</li></ul>"),
 }
+
+
+def info_box(*paragraphs, aberto: bool = True) -> QtWidgets.QWidget:
+    """Caixa 'Como funciona' (recolhível) no alto de cada aba de configuração."""
+    body = "".join(p if p.lstrip().startswith(("<ul", "<ol")) else f"<p style='margin:2px 0'>{p}</p>"
+                   for p in paragraphs)
+    w = QtWidgets.QWidget()
+    lay = QtWidgets.QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(2)
+    btn = QtWidgets.QToolButton()
+    btn.setText("Como funciona")
+    btn.setCheckable(True)
+    btn.setChecked(aberto)
+    btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+    btn.setArrowType(QtCore.Qt.DownArrow if aberto else QtCore.Qt.RightArrow)
+    btn.setStyleSheet("QToolButton { border: none; font-weight: bold; color: #1f5f99; }")
+    btn.setToolTip("Mostrar ou esconder a explicação")
+    lab = QtWidgets.QLabel(body)
+    lab.setWordWrap(True)
+    lab.setTextFormat(QtCore.Qt.RichText)
+    lab.setStyleSheet("background:#eef5fb; border:1px solid #c9dcef; border-radius:4px; padding:6px;")
+    lab.setVisible(aberto)
+
+    def toggle(on):
+        lab.setVisible(on)
+        btn.setArrowType(QtCore.Qt.DownArrow if on else QtCore.Qt.RightArrow)
+    btn.toggled.connect(toggle)
+    lay.addWidget(btn)
+    lay.addWidget(lab)
+    w.label = lab
+    return w
 
 
 def _validate_file(name: str, data) -> list[str]:
@@ -1027,21 +1084,31 @@ def _validate_file(name: str, data) -> list[str]:
         return ["o arquivo deve ser um dicionário YAML"]
     errs = []
     if name == "leitura":
-        for i, r in enumerate(data.get("papeis") or [], 1):
-            if not isinstance(r, dict) or "nome" not in r or "papel" not in r:
-                errs.append(f"papeis[{i}]: precisa de 'papel' e 'nome'")
-        for i, r in enumerate(data.get("tipos_ensaio") or [], 1):
-            if not isinstance(r, dict) or "tipo" not in r:
-                errs.append(f"tipos_ensaio[{i}]: precisa de 'tipo'")
+        import re as _re
+        from ..io import readers
+        fontes = data.get("fontes_de_dados")
+        if not isinstance(fontes, dict) or not fontes:
+            errs.append("falta 'fontes_de_dados' (nome: {arquivo: ..., leitor: ...})")
+        else:
+            for k, f in fontes.items():
+                if not isinstance(f, dict) or "arquivo" not in f:
+                    errs.append(f"fontes_de_dados.{k}: precisa de 'arquivo'")
+                    continue
+                try:
+                    _re.compile(str(f["arquivo"]))
+                except _re.error as ex:
+                    errs.append(f"fontes_de_dados.{k}.arquivo: expressão regular inválida ({ex})")
+                lt = f.get("leitor")
+                if lt and lt not in (*readers.LEITORES, "orion_erros", "ignorar"):
+                    errs.append(f"fontes_de_dados.{k}.leitor: '{lt}' não existe (use "
+                                f"{', '.join((*readers.LEITORES, 'orion_erros', 'ignorar'))})")
+        sc = data.get("sincronizar")
+        if sc is not None and not isinstance(sc, dict):
+            errs.append("'sincronizar' deve ter sinais, janela_s e razao_pico_min")
     if name == "graficos":
         for i, p in enumerate(data.get("paineis") or [], 1):
             if not isinstance(p, dict) or not (p.get("titulo") or p.get("chave")):
                 errs.append(f"paineis[{i}]: precisa de 'titulo'")
-    if name == "thermal":
-        for k, el in (data.get("elements") or {}).items():
-            miss = [x for x in ("T_in", "T_out", "flow") if x not in (el or {})]
-            if miss:
-                errs.append(f"elements.{k}: falta {', '.join(miss)}")
     if name == "signals" and not isinstance(data.get("signals"), dict):
         errs.append("falta a seção 'signals'")
     return errs
@@ -1053,11 +1120,10 @@ class YamlFileTab(QtWidgets.QWidget):
     def __init__(self, name: str, parent=None):
         super().__init__(parent)
         self.name = name
-        title, descr = FILE_INFO[name]
+        title, descr, how = FILE_INFO[name]
         lay = QtWidgets.QVBoxLayout(self)
-        lab = QtWidgets.QLabel(f"<b>{html.escape(title)}</b> (<code>{name}.yaml</code>): {html.escape(descr)}")
-        lab.setWordWrap(True)
-        lay.addWidget(lab)
+        lay.addWidget(info_box(f"<b>{html.escape(title)}</b> (<code>{name}.yaml</code>): {html.escape(descr)}", how,
+                               "O arquivo também tem comentários (linhas com #) explicando cada campo."))
         self.lbl_path = QtWidgets.QLabel()
         self.lbl_path.setWordWrap(True)
         self.lbl_path.setStyleSheet("color:#555")
@@ -1163,8 +1229,8 @@ class YamlFileTab(QtWidgets.QWidget):
 
 # ====================================================================== página
 class ConfigPage(QtWidgets.QWidget):
+    """Abas na ordem do caminho dos dados: leitura → sinais → perfis/verificações → gráficos."""
     profiles_saved = QtCore.Signal(str)
-    mapping_changed = QtCore.Signal()
     file_saved = QtCore.Signal(str)
 
     def __init__(self, parent=None):
@@ -1176,42 +1242,40 @@ class ConfigPage(QtWidgets.QWidget):
         self.tabs = QtWidgets.QTabWidget()
         self.perfis = PerfisTab(self.session)
         self.verif = VerificacoesTab(self.session)
-        self.mapa = MapeamentoTab()
-        self.tabs.addTab(self.perfis, "Perfis")
-        self.tabs.addTab(self.verif, "Verificações")
-        self.tabs.addTab(self.mapa, "Mapeamento de colunas")
         self.files = {}
-        for name in ("leitura", "graficos", "thermal", "signals"):
+        for name in ("leitura", "signals", "graficos"):
             t = YamlFileTab(name)
             t.saved.connect(self.file_saved.emit)
             self.files[name] = t
-            self.tabs.addTab(t, FILE_INFO[name][0])
-        tips = ["O que é um perfil, quando ele vale, parâmetros e variáveis",
+        self.tabs.addTab(self.files["leitura"], "1. Leitura de arquivos")
+        self.tabs.addTab(self.files["signals"], "2. Sinais")
+        self.tabs.addTab(self.perfis, "3. Perfis")
+        self.tabs.addTab(self.verif, "4. Verificações")
+        self.tabs.addTab(self.files["graficos"], "5. Gráficos")
+        tips = [FILE_INFO["leitura"][1], FILE_INFO["signals"][1],
+                "O que é um perfil, parâmetros (limites) e variáveis (expressões com nome)",
                 "Criar, editar, testar e excluir regras; ler e escrever o YAML do perfil",
-                "Como cada coluna dos arquivos vira um sinal do app",
-                FILE_INFO["leitura"][1], FILE_INFO["graficos"][1], FILE_INFO["thermal"][1], FILE_INFO["signals"][1]]
+                FILE_INFO["graficos"][1]]
         for i, t in enumerate(tips):
             self.tabs.setTabToolTip(i, t)
         self.tabs.currentChanged.connect(self._tab)
         lay.addWidget(self.tabs, 1)
         self.bar.s.saved.connect(self.profiles_saved.emit)
-        self.mapa.mapping_changed.connect(self.mapping_changed.emit)
         self.session.changed.emit()
         self._tab(0)
 
     def _tab(self, i):
-        self.bar.setVisible(i in (0, 1))
+        w = self.tabs.widget(i)
+        self.bar.setVisible(w in (self.perfis, self.verif))
 
     @property
     def dirty(self) -> bool:
         return self.session.dirty
 
-    def set_ensaio(self, e, smooth_s):
-        self.verif.set_ensaio(e, smooth_s)
-        self.mapa.set_ensaio(e)
+    def set_ensaio(self, e):
+        self.verif.set_ensaio(e)
 
     def reload_all(self):
         self.bar.reload()
-        self.mapa.refresh_saved()
         for t in self.files.values():
             t.load()

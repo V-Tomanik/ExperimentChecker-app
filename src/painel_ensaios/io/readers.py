@@ -171,10 +171,6 @@ def read_logger(path: Path) -> RawTable:
 
 
 # ---------------------------------------------------------------- Orion BMS
-ORION_COLS = ["Time", "Pack Amperage (Current)", "Pack Voltage", "Pack State of Charge (SOC)",
-              "Errors Present", "Average Cell Voltage", "Pack Open-Circuit Voltage"]
-
-
 def _parse_orion_time(s: pd.Series) -> pd.Series:
     # "Tue Oct 15 16:53:33 CEST 2024" -> remove o fuso (CET/CEST), que o pandas não entende
     cleaned = s.astype(str).str.replace(r"\s+[A-Z]{3,4}\s+(\d{4})$", r" \1", regex=True)
@@ -182,8 +178,10 @@ def _parse_orion_time(s: pd.Series) -> pd.Series:
 
 
 def read_orion(path: Path) -> RawTable:
-    wanted = set(ORION_COLS)
-    df = pd.read_csv(path, usecols=lambda c: c.strip() in wanted, low_memory=False)
+    # o log do Orion tem centenas de colunas: lê só Time e as que casam com algum alias
+    from .. import schema
+    df = pd.read_csv(path, usecols=lambda c: c.strip() == "Time" or schema.canonical(c.strip()) is not None,
+                     low_memory=False)
     df.columns = [c.strip() for c in df.columns]
     times = _parse_orion_time(df["Time"])
     df = df.drop(columns=["Time"]).apply(pd.to_numeric, errors="coerce")
@@ -261,11 +259,20 @@ def read_mat(path: Path) -> RawTable:
     return RawTable(kind, path, df.reset_index(drop=True), t0=t0)
 
 
-READERS = {
+# leitores pelo nome usado em leitura.yaml (campo "leitor" das fontes de dados)
+LEITORES = {
     "labview": read_labview,
-    "legacy": read_legacy,
-    "logger": read_logger,
+    "labview_antigo": read_legacy,
+    "keysight": read_logger,
     "orion": read_orion,
-    "source": read_source,
+    "cinergia": read_source,
     "mat": read_mat,
 }
+# formato reconhecido pelo conteúdo (sniff) -> leitor
+SNIFF_LEITOR = {"labview": "labview", "legacy": "labview_antigo", "logger": "keysight", "orion": "orion",
+                "source": "cinergia", "mat": "mat", "orion_error": "orion_erros"}
+
+
+def leitor_de(path: Path) -> str | None:
+    """Leitor pelo conteúdo do arquivo (None = não é um arquivo de dados conhecido)."""
+    return SNIFF_LEITOR.get(sniff(path))

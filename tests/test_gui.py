@@ -28,7 +28,7 @@ def test_areas_build_and_profile_roundtrip(tmp_tests, isolated_config, monkeypat
         and any("Ajuda" in a for a in areas)
     c = w.config
     names = [c.tabs.tabText(i) for i in range(c.tabs.count())]
-    assert {"Perfis", "Verificações", "Mapeamento de colunas", "Leitura de arquivos", "Gráficos"} <= set(names)
+    assert names == ["1. Leitura de arquivos", "2. Sinais", "3. Perfis", "4. Verificações", "5. Gráficos"]
 
     # nova regra pelo formulário: todo campo tem tooltip
     v = c.verif
@@ -58,7 +58,7 @@ def test_areas_build_and_profile_roundtrip(tmp_tests, isolated_config, monkeypat
     assert (config.user_dir() / "leitura.yaml").exists()
 
     w.main.setCurrentWidget(w.help)
-    assert "Média móvel do calor" in w.help.toPlainText()
+    assert "Fontes de dados" in w.help.toPlainText() or "fontes de dados" in w.help.toPlainText()
     assert "Faixa de valores" in w.help.toPlainText()
-    assert c.mapa.table.rowCount() > 10
+    assert "Como funciona" in "".join(b.text() for b in c.findChildren(QtWidgets.QAbstractButton))
     w.close()

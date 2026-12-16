@@ -1,6 +1,6 @@
 import numpy as np
 
-from painel_ensaios import checks, heat, model
+from painel_ensaios import checks, model
 
 
 def _rep(tmp_tests, name):
@@ -15,7 +15,6 @@ def codes(rep, nivel=None):
 def test_heater_ok_has_no_heater_errors(tmp_tests):
     rep = _rep(tmp_tests, "p101")
     assert "F01" not in codes(rep)
-    assert "F02" not in codes(rep)                 # potência coerente com o duty
 
 
 def test_heater_without_response_is_flagged(tmp_tests):
@@ -34,19 +33,6 @@ def test_dead_cell_reported(tmp_tests):
 def test_swapped_cold_plate_sensors(tmp_tests):
     rep = _rep(tmp_tests, "a101")
     assert "F09" in codes(rep)
-
-
-def test_heater_energy_matches_input(tmp_tests):
-    rep = _rep(tmp_tests, "p101")
-    el = rep.elements["heater"]
-    t = rep.ensaio.df["t_s"]
-    expected = float(np.trapezoid(heat.heater_expected_W(rep.ensaio), t)) / 1000
-    assert abs(el.energy_kJ(t) / expected - 1) < 0.1
-
-
-def test_fluid_props_reasonable():
-    rho, cp = heat.fluid_props([20.0])
-    assert 1050 < rho[0] < 1090 and 3200 < cp[0] < 3500
 
 
 def test_intervals_helper():
@@ -98,15 +84,13 @@ def test_dead_flow_meter_with_circulation(tmp_path):
     assert f11[0].nivel == "erro"
 
 
-def test_stagnant_fluid_named_with_flow(tmp_path):
-    rep = _battery_test(tmp_path, "a302_C1_D1_TA30_TF_CF10", lambda t: -5.0 + 0 * t,
+def test_stagnant_fluid(tmp_path):
+    rep = _battery_test(tmp_path, "a302", lambda t: -5.0 + 0 * t,
                         lambda t, rise: 25 + 0.02 * rise)       # entrada parada
     f11 = [a for a in rep.alerts if a.codigo == "F11b"]
-    assert f11[0].nivel == "aviso" and "CF=10" in f11[0].detalhe
+    assert f11 and f11[0].nivel == "aviso"
+    assert "F11" not in codes(rep)
 
 
-def test_stagnant_fluid_without_flow_in_name(tmp_path):
-    rep = _battery_test(tmp_path, "a303_C1_D1_TA30_TF_CF", lambda t: -5.0 + 0 * t,
-                        lambda t, rise: 25 + 0.02 * rise)
-    f11 = [a for a in rep.alerts if a.codigo == "F11d"]
-    assert f11[0].nivel == "info"
+def test_battery_detected_by_cell_columns(tmp_tests):
+    assert model.load(next(r for r in model.discover(tmp_tests) if r.name.startswith("a101"))).com_bateria

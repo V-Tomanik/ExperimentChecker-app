@@ -28,11 +28,11 @@ def shaded_alerts(rep: Report, max_frac: float = 0.25):
     return out
 
 
-def figure(rep: Report, smooth_s: float = 30.0, max_points: int = 4000):
+def figure(rep: Report, max_points: int = 4000):
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
 
-    pans = panels.build(rep, smooth_s)
+    pans = panels.build(rep)
     t = panels.time_axis(rep)
     specs = [[{"secondary_y": True}] for _ in pans]
     fig = make_subplots(rows=len(pans), cols=1, shared_xaxes=True, vertical_spacing=0.04,
@@ -96,45 +96,38 @@ tr.info td{background:#eef5fb} .kpi{display:inline-block;margin-right:28px}
 """
 
 
-def html_report(rep: Report, smooth_s: float = 30.0) -> str:
+def html_report(rep: Report) -> str:
     e = rep.ensaio
     s = checks.summary(rep)
-    fig = figure(rep, smooth_s)
+    fig = figure(rep)
     kpis = (f'<div class="kpi"><b>{s["duracao_min"]:.0f} min</b>duração</div>'
             f'<div class="kpi"><b>{s["passo_s"]:.2f} s</b>passo</div>'
             f'<div class="kpi"><b style="color:#c00">{s["erros"]}</b>erros</div>'
             f'<div class="kpi"><b style="color:#d80">{s["avisos"]}</b>avisos</div>')
-    energias = [{"elemento": el.label + (" (a confirmar)" if el.confirmar else ""),
-                 "entrada": schema.signal_info(el.T_in).label, "saída": schema.signal_info(el.T_out).label,
-                 "vazão": schema.signal_info(el.flow).label,
-                 "energia ganha pelo fluido [kJ]": round(el.energy_kJ(e.df["t_s"]), 1),
-                 "Q médio [W]": round(float(np.nanmean(el.Q)), 1)} for el in rep.elements.values()]
     alerts = [a.as_dict() for a in rep.alerts]
-    mapping = [{"sinal": schema.signal_info(k).label, "nome canônico": k, "coluna/origem": v,
-                "a confirmar": "sim" if schema.signal_info(k).confirmar else ""}
-               for k, v in sorted(e.mapping.items())]
+    mapping = [{"fonte de dados": r.get("fonte", ""), "coluna": r["coluna"], "sinal": r.get("sinal") or "",
+                "como": r.get("origem", "")} for r in e.columns]
     runs = [{"regra": r.nome, "avaliada": "sim" if r.avaliada else "não (faltam sinais)",
              "alertas": len(r.alertas)} for r in rep.runs]
-    meta = [{"campo": k, "valor": v} for k, v in e.meta.items()]
-    files = [{"papel": k, "arquivo": str(v)} for k, v in e.sources.items()]
+    files = [{"fonte de dados": k, "arquivo": str(v),
+              "alinhamento": e.syncs[k].describe() if k in e.syncs else "principal (referência de tempo)"}
+             for k, v in e.fontes.items()]
     plot = fig.to_html(full_html=False, include_plotlyjs=True, config={"displaylogo": False})
     return f"""<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
 <title>{html.escape(e.name)} — painel de ensaios</title><style>{CSS}</style></head><body>
 <h1>{html.escape(e.name)}</h1>
-<p class="sub">Tipo: {e.family} · Início: {s['inicio'] or 'desconhecido'} · Gerado em {datetime.now():%Y-%m-%d %H:%M} ·  painel v{__version__} · perfil {html.escape(rep.perfil)}</p>
+<p class="sub">Fontes: {html.escape(', '.join(e.fontes))} · Início: {s['inicio'] or 'desconhecido'} · Gerado em {datetime.now():%Y-%m-%d %H:%M} ·  painel v{__version__} · perfil {html.escape(rep.perfil)}</p>
 {kpis}
 <h2>Alertas</h2>{_table(alerts)}
-<h2>Gráficos</h2><p class="sub">Faixas vermelhas/laranja marcam trechos com erro/aviso. Sinais com "(?)" têm mapeamento a confirmar.</p>
+<h2>Gráficos</h2><p class="sub">Faixas vermelhas/laranja marcam trechos com erro/aviso. Sinais com "(?)" têm alias a confirmar.</p>
 {plot}
-<h2>Trocas de calor</h2>{_table(energias)}
 <details><summary>Regras executadas</summary>{_table(runs)}</details>
-<details><summary>Mapeamento de colunas</summary>{_table(mapping)}
-<p>Colunas não reconhecidas: {html.escape(', '.join(map(str, e.unmapped)) or 'nenhuma')}</p></details>
-<details><summary>Arquivos e nome do ensaio</summary>{_table(files)}{_table(meta)}</details>
+<details><summary>Arquivos (fontes de dados)</summary>{_table(files)}</details>
+<details><summary>Colunas e sinais</summary>{_table(mapping)}</details>
 </body></html>"""
 
 
-def save_html(rep: Report, path: Path, smooth_s: float = 30.0) -> Path:
+def save_html(rep: Report, path: Path) -> Path:
     path = Path(path)
-    path.write_text(html_report(rep, smooth_s), encoding="utf-8")
+    path.write_text(html_report(rep), encoding="utf-8")
     return path

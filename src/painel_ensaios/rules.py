@@ -13,7 +13,7 @@ import numpy as np
 from . import expr, schema
 
 NIVEIS = ("erro", "aviso", "info")
-CATEGORIAS = ("qualidade", "fisica", "balanco", "leitura", "usuario")
+CATEGORIAS = ("qualidade", "fisica", "leitura", "usuario")
 
 # Campo: (chave, rótulo, tipo do campo, obrigatório, ajuda curta, ajuda longa)
 # tipos de campo: texto, expr (série ou número), escalar (expressão que dá um número),
@@ -27,14 +27,11 @@ COMUNS = [
     ("nivel", "Nível", NIVEIS, True, "erro, aviso ou info",
      "erro: o dado provavelmente está errado. aviso: vale olhar. info: só uma observação."),
     ("categoria", "Categoria", CATEGORIAS, False, "agrupa os alertas",
-     "qualidade (aquisição e sensores), fisica (coerência física), balanco (energia), leitura (arquivos), "
+     "qualidade (aquisição e sensores), fisica (coerência física), leitura (arquivos), "
      "usuario (outras)."),
     ("mensagem", "Explicação", "texto", False, "detalhe do alerta; aceita {expressão}",
      "Texto mostrado abaixo do título: o que conferir. Pode incluir valores calculados no trecho do alerta, "
      "ex. 'ΔT medido {media(T_heater_out - T_return):.2f} K'."),
-    ("tipos_ensaio", "Só para tipos de ensaio", "lista", False, "vazio = todos",
-     "Lista de tipos (definidos em Configuração › Leitura), ex. labview, legacy, logger, hil. "
-     "A regra é ignorada nos outros."),
     ("se", "Só se (condição do ensaio)", "escalar", False, "ex. com_bateria e n_celulas >= 5",
      "Condição avaliada uma vez para o ensaio inteiro. Se for falsa, a regra fica 'não avaliada'. "
      "Use para pular ensaios sem bateria, sem células etc."),
@@ -90,7 +87,7 @@ TIPOS = {
         "titulo": "Verificação por trecho",
         "curto": "por trecho",
         "descricao": "Acha os trechos em que uma condição vale (ex. aquecedor ligado por 2 min) e, em cada um, "
-                     "confere um resultado numérico calculado só naquele trecho (ex. ΔT medido ≥ 30% do esperado).",
+                     "confere um resultado numérico calculado só naquele trecho (ex. a saída do aquecedor subiu pelo menos 0,5 K).",
         "campos": [
             ("quando", "Trechos onde", "expr", True, "ex. duty_pct >= duty_min_pct",
              "Define os trechos que serão analisados."),
@@ -99,9 +96,9 @@ TIPOS = {
             ("parte", "Parte do trecho", ("inteiro", "segunda_metade", "primeira_metade"), False,
              "segunda metade = já em regime",
              "Em que parte de cada trecho as funções de resumo (media, mediana…) são calculadas."),
-            ("se_trecho", "Só se no trecho", "escalar", False, "ex. media(P_aquecedor_esperada) > 50",
+            ("se_trecho", "Só se no trecho", "escalar", False, "ex. media(flow_lpm) > 1",
              "Condição (um número) calculada no trecho; se falsa, o trecho é pulado."),
-            ("exigir", "Exigir no trecho", "escalar", True, "ex. media(Q_heater) > 0.6 * media(P_aquecedor_esperada)",
+            ("exigir", "Exigir no trecho", "escalar", True, "ex. maior(T_heater_out - T_return) > 0.5",
              "Condição (um número) calculada no trecho. Se falsa, gera alerta para o trecho."),
             ("um_alerta", "Um alerta só", "bool", False, "junta os trechos que falharam",
              "Marcado: um único alerta ('em N de M trechos'), com valores calculados sobre todos eles."),
@@ -110,8 +107,8 @@ TIPOS = {
     "ensaio": {
         "titulo": "Condição do ensaio inteiro",
         "curto": "ensaio inteiro",
-        "descricao": "Uma condição calculada uma vez (ex. o medidor de vazão nunca saiu do zero; o resíduo do "
-                     "balanço é menor que 15%). Opcionalmente só nas amostras de um trecho (ex. em repouso).",
+        "descricao": "Uma condição calculada uma vez (ex. o medidor de vazão nunca saiu do zero; os sensores "
+                     "do laço concordam em repouso). Opcionalmente só nas amostras de um trecho (ex. em repouso).",
         "campos": [
             ("quando", "Só nas amostras onde", "expr", False, "vazio = ensaio inteiro",
              "Restringe as funções de resumo a estas amostras."),
@@ -141,46 +138,27 @@ TIPOS = {
              "Tempo máximo, contado do início da causa."),
         ],
     },
-    "nome_ensaio": {
-        "titulo": "Comparação com o nome do ensaio",
-        "curto": "nome do ensaio",
-        "descricao": "Compara uma estatística do sinal com o valor escrito no nome do ensaio (ex. TA30 → 30 °C; "
-                     "CF5 → 5 L/min).",
-        "campos": [
-            ("parametro", "Parâmetro do nome", "texto", True, "ex. TA, TF, CF, CT, C, D",
-             "Os parâmetros reconhecidos no nome estão em Configuração › Leitura."),
-            ("valor", "Sinal ou expressão", "expr", True, "ex. T_amb",
-             "Sinal comparado com o valor do nome."),
-            ("estatistica", "Estatística", ("mediana", "media", "maximo", "minimo", "final"), True, "",
-             "Como resumir o sinal num número."),
-            ("quando", "Só quando", "expr", False, "ex. flow_lpm > vazao_min_lpm",
-             "Só usa as amostras em que isto vale."),
-            ("tolerancia", "Tolerância", "num", True, "diferença máxima aceita",
-             "Na unidade do sinal."),
-        ],
-    },
     "sinais_obrigatorios": {
         "titulo": "Sinais obrigatórios",
         "curto": "sinais obrigatórios",
         "descricao": "Os sinais listados devem existir no ensaio (com pelo menos um valor válido). "
                      "Útil para pegar colunas que não foram reconhecidas ou canais desligados.",
         "campos": [
-            ("sinais", "Sinais", "lista", False, "ex. duty_pct, flow_lpm",
-             "Sinais exigidos em todos os ensaios em que a regra roda."),
-            ("por_tipo", "Por tipo de ensaio", "mapa", False, "tipo: lista de sinais",
-             "Sinais exigidos conforme o tipo do ensaio. No formulário: uma linha por tipo, "
-             "ex. 'labview: duty_pct, flow_lpm'."),
+            ("sinais", "Sinais", "lista", True, "ex. duty_pct, flow_lpm",
+             "Sinais exigidos em todos os ensaios em que a regra roda (use 'Só se' para limitar, "
+             "ex. com_bateria)."),
         ],
     },
     "notas_leitura": {
         "titulo": "Notas da leitura",
         "curto": "notas da leitura",
         "descricao": "Transforma em alertas o que aconteceu ao ler os arquivos: avisos do leitor, alinhamento "
-                     "incerto entre arquivos e erros gravados pelo BMS Orion.",
+                     "incerto entre fontes de dados, colunas sem sinal definido e erros gravados pelo BMS Orion.",
         "campos": [
-            ("fonte", "O quê", ("notas", "alinhamento", "erros_orion"), True, "",
-             "notas = mensagens do leitor; alinhamento = sincronização duvidosa; "
-             "erros_orion = arquivos de erro do BMS."),
+            ("fonte", "O quê", ("notas", "alinhamento", "colunas_sem_sinal", "erros_orion"), True, "",
+             "notas = mensagens do leitor; alinhamento = fonte de dados alinhada só pelo relógio, com "
+             "correlação duvidosa ou não alinhada; colunas_sem_sinal = colunas que não casam com nenhum alias "
+             "(aparecem com o nome original); erros_orion = arquivos de erro do BMS."),
         ],
     },
 }
@@ -227,8 +205,6 @@ def new_rule(tipo: str, rid: str) -> dict:
             "categoria": "usuario"}
     if tipo == "causa_efeito":
         base.update(sentido="sobe", causa_duracao_s=60, dentro_de_s=300)
-    if tipo == "nome_ensaio":
-        base.update(estatistica="mediana")
     if tipo == "trechos":
         base.update(parte="inteiro")
     if tipo == "notas_leitura":
@@ -266,11 +242,6 @@ def run_rule(rule: dict, ctx, ev: expr.Evaluator):
     """Executa uma regra. Levanta checks.NotApplicable se não se aplica."""
     from .checks import NotApplicable
 
-    tipos = rule.get("tipos_ensaio") or []
-    if isinstance(tipos, str):
-        tipos = [tipos]
-    if tipos and ctx.e.family not in tipos:
-        raise NotApplicable(f"só para {', '.join(tipos)}")
     try:
         has_se = rule.get("se") not in (None, "")
         if rule.get("para_cada"):
@@ -446,32 +417,11 @@ def _run_one(rule, ctx, ev, sig):
             out = out[:6]
         return out
 
-    if tipo == "nome_ensaio":
-        par = str(rule["parametro"])
-        try:
-            ref = float(ctx.e.meta.get(par))
-        except (TypeError, ValueError):
-            raise NotApplicable(f"{par} não está no nome do ensaio") from None
-        v = ev.eval_num(rule["valor"])
-        if rule.get("quando"):
-            v = np.where(ev.eval_bool(rule["quando"]), v, np.nan)
-        v = v[np.isfinite(v)]
-        if not len(v):
-            raise NotApplicable("sem amostras válidas")
-        est = rule.get("estatistica", "mediana")
-        s = {"mediana": np.median, "media": np.mean, "maximo": np.max, "minimo": np.min,
-             "final": lambda x: x[-1]}[est](v)
-        tol = _num(ev, rule, "tolerancia", 0.0)
-        if abs(s - ref) > tol:
-            return [_alert(rule, ev, sig, extra_det=f"{est} de {rule['valor']} = {s:.3g}; o nome diz {par} = "
-                                                    f"{ref:g} (tolerância {tol:g}).")]
-        return []
-
     if tipo == "sinais_obrigatorios":
-        req = list(rule.get("sinais") or [])
-        req += list((rule.get("por_tipo") or {}).get(ctx.e.family, []) or [])
+        req = rule.get("sinais") or []
+        req = [req] if isinstance(req, str) else list(req)
         if not req:
-            raise NotApplicable(f"nada exigido para o tipo {ctx.e.family}")
+            raise NotApplicable("nenhum sinal listado")
         miss = [s for s in req if not ctx.e.has(s)]
         if not miss:
             return []
@@ -487,14 +437,16 @@ def _run_one(rule, ctx, ev, sig):
         if fonte == "notas":
             return [Alert(titulo=n, **base) for n in ctx.e.notes]
         if fonte == "alinhamento":
-            out = []
-            for name, s in ctx.e.syncs.items():
-                if s.method == "correlacao" and not s.reliable:
-                    out.append(Alert(titulo=f"Alinhamento incerto com {name}",
-                                     detalhe=f"Atraso escolhido {s.offset_s:.0f} s, mas o pico de correlação é pouco "
-                                             f"destacado (razão {s.peak_ratio:.2f}); confira antes de usar esses sinais.",
-                                     **base))
-            return out
+            return [Alert(titulo=t, detalhe=d, **base) for t, d in ctx.e.sync_notes]
+        if fonte == "colunas_sem_sinal":
+            if not ctx.e.unmapped:
+                return []
+            cols = [f"{c} ({f})" for f, c in ctx.e.unmapped]
+            return [Alert(titulo=f"{len(cols)} coluna(s) sem sinal definido",
+                          detalhe="Aparecem com o nome original. Para dar um nome, acrescente a coluna aos aliases "
+                                  "de um sinal (Configuração › Sinais): " + ", ".join(cols[:40])
+                                  + (" …" if len(cols) > 40 else ""),
+                          sinais=[c for _, c in ctx.e.unmapped], **base)]
         if fonte == "erros_orion":
             return [Alert(titulo="Erro registrado pelo Orion", detalhe=m, **base) for m in ctx.e.orion_errors]
     raise ValueError(f"tipo desconhecido: {tipo}")

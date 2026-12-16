@@ -25,7 +25,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from . import heat, schema
+from . import schema
 
 
 class ExprError(ValueError):
@@ -50,7 +50,6 @@ FUNCOES = {
     "se": ("se(cond, a, b)", "a onde cond é verdadeira, senão b"),
     "maximo": ("maximo(a, b, …)", "máximo ponto a ponto entre os argumentos"),
     "minimo": ("minimo(a, b, …)", "mínimo ponto a ponto entre os argumentos"),
-    "capacidade": ("capacidade(vazao_lpm, T)", "ṁ·cp do fluido [W/K] para a vazão (L/min) e a temperatura (°C)"),
     "mediana_celulas": ("mediana_celulas() ou mediana_celulas(lim)",
                         "mediana das células a cada instante; com lim, sem as células que fogem mais de lim K"),
     "max_celulas": ("max_celulas() ou max_celulas(lim)", "maior célula a cada instante (com lim: sem as que fogem)"),
@@ -62,10 +61,6 @@ FUNCOES = {
     "existe": ("existe(sinal)", "1 se o ensaio tem o sinal, 0 se não"),
     "se_existir": ("se_existir(a, b)", "a se o ensaio tem a; senão b"),
     "sentinelas": ("sentinelas(sinal)", "quantas amostras do sinal eram valor sentinela (ex. 9,9e37) e foram descartadas"),
-    "residuo_pct": ("residuo_pct(balanço)", "resíduo do balanço de energia em % da energia trocada"),
-    "residuo_kJ": ("residuo_kJ(balanço)", "resíduo do balanço de energia [kJ]"),
-    "trocado_kJ": ("trocado_kJ(balanço)", "energia trocada no balanço [kJ] (metade da soma dos módulos)"),
-    "energia_kJ": ("energia_kJ(elemento)", "energia ganha pelo fluido no elemento de calor [kJ]"),
     # resumos (um número; respeitam o trecho da regra)
     "media": ("media(x)", "média (um número)"),
     "mediana": ("mediana(x)", "mediana (um número)"),
@@ -81,7 +76,7 @@ FUNCOES = {
 }
 
 # funções cujos argumentos são NOMES (não valores)
-_NAME_FUNCS = {"existe", "existentes", "sentinelas", "residuo_pct", "residuo_kJ", "trocado_kJ", "energia_kJ"}
+_NAME_FUNCS = {"existe", "existentes", "sentinelas"}
 # funções que toleram sinais ausentes nos argumentos
 _LENIENT = {"mediana_de", "maximo_de", "minimo_de", "se_existir"}
 
@@ -91,10 +86,7 @@ VARIAVEIS_EXTRA = {
     "dt": "intervalo até a amostra seguinte [s]",
     "duracao_ensaio": "duração do ensaio [s]",
     "n_amostras / n_celulas": "número de amostras / de sensores de célula",
-    "Q_<elemento>": "calor ganho pelo fluido no elemento [W] (ex. Q_heater, Q_cold_plate)",
-    "P_aquecedor_esperada": "duty × potência nominal do aquecedor [W]",
-    "com_bateria": "1 se o ensaio tem bateria (B1 ou série DETEBAT), 0 se não",
-    "TA, TF, CF, CT, C, D, VF": "valores tirados do nome do ensaio (ex. TA30 → 30)",
+    "com_bateria": "1 se o ensaio tem colunas de células (T_cell_…) com dados, 0 se não",
     "<parâmetro>": "qualquer parâmetro do perfil (ex. vazao_min_lpm)",
     "<variável>": "qualquer variável do perfil (expressão com nome)",
 }
@@ -160,15 +152,11 @@ class Evaluator:
     """Avalia expressões sobre um ensaio.
 
     params: parâmetros do perfil (números); variables: expressões com nome;
-    elements/balances: trocas de calor; mask: trecho para as funções de resumo.
+    mask: trecho para as funções de resumo.
     """
 
-    def __init__(self, e, elements: dict | None = None, thermal_cfg: dict | None = None,
-                 params: dict | None = None, variables: dict | None = None, balances: dict | None = None):
+    def __init__(self, e, params: dict | None = None, variables: dict | None = None):
         self.e = e
-        self.elements = elements or {}
-        self.balances = balances or {}
-        self.thermal = thermal_cfg or {}
         self.params = params or {}
         self.variables = variables or {}
         self.t = e.df["t_s"].to_numpy(dtype=float)
@@ -249,26 +237,12 @@ class Evaluator:
         if name == "n_celulas":
             return float(len([c for c in schema.cell_columns(df) if df[c].notna().any()]))
         if name == "com_bateria":
-            cb = self.e.meta.get("com_bateria")
-            return 0.0 if cb is False else 1.0
+            return float(self.value("n_celulas") > 0)
         if name in df.columns and name != "t_s":
             v = df[name].to_numpy(dtype=float)
             if not np.isfinite(v).any():
                 raise MissingSignal(name)
             return v
-        if name.startswith("Q_") and name[2:] in self.elements:
-            return self.elements[name[2:]].Q.to_numpy(dtype=float)
-        if name == "P_aquecedor_esperada":
-            if "duty_pct" not in df:
-                raise MissingSignal(name)
-            pnom = float((self.thermal.get("heater") or {}).get("nominal_W", 1000))
-            return df["duty_pct"].clip(0, 100).to_numpy(dtype=float) / 100.0 * pnom
-        if name in ("TA", "TF", "CF", "CT", "C", "D", "B", "VF") or name in self.e.meta:
-            raw = self.e.meta.get(name)
-            try:
-                return float(raw)
-            except (TypeError, ValueError):
-                raise MissingSignal(f"{name} (no nome do ensaio)") from None
         raise MissingSignal(name)
 
     # ------------------------------------------------------------------ avaliação
@@ -353,17 +327,6 @@ class Evaluator:
                 return float(sum(self.has(x) for x in nms))
             if fn == "sentinelas":
                 return float(self.e.sentinels.get(nms[0], 0))
-            if fn in ("residuo_pct", "residuo_kJ", "trocado_kJ"):
-                b = self.balances.get(nms[0])
-                if b is None:
-                    raise MissingSignal(f"balanço {nms[0]}")
-                return float({"residuo_pct": b.residual_pct, "residuo_kJ": b.residual_kJ,
-                              "trocado_kJ": b.throughput_kJ / 2}[fn])
-            if fn == "energia_kJ":
-                el = self.elements.get(nms[0])
-                if el is None:
-                    raise MissingSignal(f"elemento {nms[0]}")
-                return el.energy_kJ(self.t)
         if fn in _LENIENT:
             vals = []
             for a in nodes:
@@ -439,10 +402,6 @@ class Evaluator:
     @staticmethod
     def _f_minimo(*a):
         return np.fmin.reduce(np.broadcast_arrays(*[np.asarray(v, float) for v in a]))
-
-    def _f_capacidade(self, flow, T):
-        return heat.capacity_rate(np.broadcast_to(np.asarray(flow, float), (self.n,)),
-                                  np.broadcast_to(np.asarray(T, float), (self.n,)))
 
     def _cells(self, lim=None):
         df = self.e.df

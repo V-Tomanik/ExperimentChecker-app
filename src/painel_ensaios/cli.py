@@ -1,7 +1,7 @@
 """Linha de comando.
 
     painel-ensaios                       abre o app
-    painel-ensaios relatorio PASTA -o SAIDA [--sem-orion] [--filtro a03]
+    painel-ensaios relatorio PASTA -o SAIDA [--arquivos] [--sem-orion] [--filtro a03]
                          [--perfil NOME|ARQUIVO.yaml] [--config PASTA]
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def cmd_relatorio(args) -> int:
             return 2
     out = Path(args.saida)
     out.mkdir(parents=True, exist_ok=True)
-    refs = model.discover(Path(args.pasta))
+    refs = model.discover(Path(args.pasta), por_pasta=not args.arquivos)
     if args.filtro:
         refs = [r for r in refs if re.search(args.filtro, r.name, re.I)]
     print(f"{len(refs)} ensaio(s) encontrados em {args.pasta}")
@@ -48,8 +48,8 @@ def cmd_relatorio(args) -> int:
         print(f"[{i}/{len(refs)}] {ref.name} ... ", end="", flush=True)
         try:
             e = model.load(ref, with_orion=not args.sem_orion)
-            rep = checks.run(e, smooth_s=args.media_s, perfil=perfil)
-            report.save_html(rep, out / f"{_safe(ref.name)}.html", smooth_s=args.media_s)
+            rep = checks.run(e, perfil=perfil)
+            report.save_html(rep, out / f"{_safe(ref.name)}.html")
             resumo.append(checks.summary(rep))
             for a in rep.alerts:
                 alertas.append({"ensaio": ref.name, **a.as_dict()})
@@ -89,9 +89,10 @@ def main(argv=None) -> int:
     r.add_argument("-o", "--saida", default="relatorios")
     r.add_argument("--filtro", help="expressão regular sobre o nome do ensaio")
     r.add_argument("--sem-orion", action="store_true", help="não lê os logs do Orion (mais rápido)")
-    r.add_argument("--media-s", type=float, default=30.0, help="média móvel das trocas de calor [s]")
-    r.add_argument("--perfil", help="nome de um perfil ou arquivo .yaml (padrão: escolha automática)")
-    r.add_argument("--config", help="pasta de configuração (perfis/ e mapeamento.yaml)")
+    r.add_argument("--arquivos", action="store_true",
+                   help="cada arquivo de dados é um ensaio (padrão: cada pasta com dados é um ensaio)")
+    r.add_argument("--perfil", help="nome de um perfil ou arquivo .yaml (padrão: Padrão)")
+    r.add_argument("--config", help="pasta de configuração (perfis/ e os arquivos .yaml)")
     sub.add_parser("app", help="abre o app (padrão)")
     args = p.parse_args(argv)
     if args.cmd == "relatorio":

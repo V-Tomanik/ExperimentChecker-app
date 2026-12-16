@@ -17,12 +17,21 @@ class SyncResult:
     corr: float            # correlação das variações no atraso escolhido (nan se só relógio)
     method: str            # "relogio" | "relogio+correlacao" | "correlacao" | "nenhum"
     peak_ratio: float = float("nan")   # pico escolhido / segundo melhor pico (>1,5 = inequívoco)
+    sinal: str = ""                    # sinal usado na correlação
 
     @property
     def reliable(self) -> bool:
         from . import config
-        thr = float((config.load("leitura").get("sincronizacao") or {}).get("razao_pico_min", 1.5))
+        thr = float((config.load("leitura").get("sincronizar") or {}).get("razao_pico_min", 1.5))
         return self.method.startswith("relogio") or (self.method == "correlacao" and self.peak_ratio >= thr)
+
+    def describe(self) -> str:
+        if self.method == "nenhum":
+            return "não alinhada"
+        if self.method == "relogio":
+            return f"pelo relógio, atraso {self.offset_s:+.0f} s"
+        return (f"por {self.sinal or 'correlação'}, atraso {self.offset_s:+.0f} s "
+                f"(r = {self.corr:.2f}, pico {self.peak_ratio:.1f}×{'' if self.reliable else ', incerto'})")
 
 
 def _grid(t, v, dt):
@@ -49,7 +58,9 @@ def xcorr_offset(t_ref, v_ref, t_aux, v_aux, dt: float = 2.0, min_overlap: float
     a, b = np.diff(a, prepend=a[0]), np.diff(b, prepend=b[0])
     a = np.clip(a, -5 * np.std(a), 5 * np.std(a)) if np.std(a) > 0 else a
     b = np.clip(b, -5 * np.std(b), 5 * np.std(b)) if np.std(b) > 0 else b
-    if np.std(a) == 0 or np.std(b) == 0:
+    # sem variações de verdade (ex. rampa perfeita, sinal constante): nada para alinhar
+    tol = 1e-9 * max(1.0, float(np.nanmax(np.abs(v_ref))), float(np.nanmax(np.abs(v_aux))))
+    if any(np.std(x) <= max(tol, 0.05 * abs(np.mean(x))) for x in (a, b)):
         return SyncResult(0.0, float("nan"), "nenhum")
     a0, b0 = a - a.mean(), b - b.mean()
     n = len(a0) + len(b0) - 1

@@ -1,14 +1,23 @@
-# Perfil de verificação "Padrão" (vem com o app).
-# TODAS as verificações do app estão aqui: o programa só sabe avaliar os tipos
-# de regra (faixa, condicao, trechos, ensaio, causa_efeito, nome_ensaio,
-# sinais_obrigatorios, notas_leitura). Para mudar algo, use Configuração >
-# Perfis > Duplicar, ou copie este arquivo para <pasta de configuração>/perfis/.
+# PERFIL DE VERIFICAÇÃO "Padrão" (vem com o app).
+#
+# Como funciona
+# - Um perfil é o conjunto de verificações que roda num ensaio. Ele é escolhido
+#   à mão: ao abrir a pasta ou na barra da área Ensaios.
+# - parametros: limites com nome (números). Mudar um valor aqui muda todas as
+#   regras que o usam.
+# - variaveis: expressões com nome (ex. aquecedor_ligado), reutilizáveis nas
+#   regras e em outras variáveis.
+# - regras: cada uma tem um tipo (faixa, condicao, trechos, ensaio,
+#   causa_efeito, sinais_obrigatorios, notas_leitura), um código, um nível
+#   (erro, aviso, info) e os campos do tipo. O programa só sabe avaliar os
+#   tipos; tudo o que é verificado está escrito aqui.
+# - descricoes: textos mostrados ao lado dos parâmetros e variáveis no app.
+# - Expressões: sinais (Configuração › Sinais), números, + - * / **, comparações,
+#   e / ou / não e as funções listadas na aba Ajuda.
+# Para mudar: Configuração › Perfis › Duplicar (ou salve: o app grava uma cópia
+# deste arquivo na pasta de configuração; excluir a cópia volta a este).
 nome: Padrão
 descricao: Rig bateria/coolant (DETEBAT, Pump Tests, HIL).
-aplica_a:
-  ensaios: ["*"]
-  tipos: []
-prioridade: 0
 
 # Limites com nome. Use-os nas expressões das regras (ex. flow_lpm > vazao_min_lpm).
 parametros:
@@ -19,14 +28,12 @@ parametros:
   sensor_travado_tol: 0.0005     # variação máxima considerada "parada"
   salto_temperatura_K_s: 2       # |dT/dt| acima disto é pico suspeito
   coluna_zerada_frac: 0.999      # fração de zeros para "coluna zerada"
-  tamb_tol_K: 3                  # T_amb medida vs. TA do nome
   # laço
   vazao_min_lpm: 0.3             # abaixo disto considera vazão nula
   duty_min_pct: 10               # aquecedor "ligado" acima disto
   duty_janela_s: 120             # por pelo menos este tempo
-  aquecedor_resposta_min: 0.3    # ΔT medido / ΔT esperado mínimo
-  aquecedor_razao_min: 0.6       # Q medido / (duty × P nominal)
-  aquecedor_razao_max: 1.4
+  aquecedor_subida_min_K: 0.3    # com o aquecedor ligado, a saída deve ficar ao menos isto acima do retorno
+  aquecedor_duty_teste_pct: 20   # só julga trechos com duty médio a partir disto
   aquecedor_desligado_dT_K: 1.0  # |ΔT| no aquecedor com duty 0
   bomba_ligada_hz: 1.0
   valvula_aberta_pct: 50
@@ -45,17 +52,11 @@ parametros:
   circ_Tin_variacao_K: 3.0
   circ_frac_parado: 0.7
   circ_frac_circula: 0.5
-  # balanços
-  residuo_aviso_pct: 15
-  residuo_erro_pct: 35
-  energia_min_kJ: 50
 
 # Expressões com nome, usadas pelas regras abaixo.
 variaveis:
   dT_aquecedor: T_heater_out - T_return
   aquecedor_ligado: duty_pct >= duty_min_pct e flow_lpm >= vazao_min_lpm
-  dT_aquecedor_esperado: P_aquecedor_esperada / maximo(capacidade(flow_lpm, T_heater_out), 1)
-  Q_aquecedor: se_existir(Q_heater, Q_hil_heater)
   T_bateria: mediana_celulas(celula_outlier_K)
   repouso: >-
     maximo_de(abs(derivada(T_heater_out, 60)), abs(derivada(T_valve_in, 60)), abs(derivada(T_return, 60)),
@@ -75,19 +76,17 @@ variaveis:
 
 # Descrições mostradas na aba Configuração › Perfis.
 descricoes:
+  aquecedor_subida_min_K: "Com o aquecedor ligado, a saída deve ficar ao menos isto (K) acima do retorno (F01)"
+  aquecedor_duty_teste_pct: "F01 só julga trechos com duty médio a partir disto (%)"
   buraco_tempo_fator: "Intervalo entre amostras maior que fator × intervalo mediano conta como buraco (L02)"
   buraco_tempo_min_s: "…e maior que estes segundos"
   sensor_travado_min: "Minutos sem variação para considerar um sensor travado"
   sensor_travado_tol: "Variação máxima considerada 'parada' (unidade do sinal)"
   salto_temperatura_K_s: "|dT/dt| acima disto (K/s) é pico suspeito"
   coluna_zerada_frac: "Fração de zeros a partir da qual a coluna é 'zerada'"
-  tamb_tol_K: "Diferença tolerada entre T ambiente medida e o TA do nome (K)"
   vazao_min_lpm: "Abaixo disto (L/min) a vazão conta como nula"
   duty_min_pct: "Duty (%) a partir do qual o aquecedor conta como ligado"
   duty_janela_s: "Tempo mínimo (s) com o aquecedor ligado para julgar a resposta"
-  aquecedor_resposta_min: "ΔT medido / ΔT esperado mínimo no aquecedor"
-  aquecedor_razao_min: "Q medido / (duty × potência nominal) mínimo"
-  aquecedor_razao_max: "Q medido / (duty × potência nominal) máximo"
   aquecedor_desligado_dT_K: "|ΔT| máximo no aquecedor com duty 0 (K)"
   bomba_ligada_hz: "Frequência do motor (Hz) a partir da qual a bomba conta como ligada"
   valvula_aberta_pct: "Abertura (%) da válvula do chiller considerada aberta"
@@ -104,13 +103,8 @@ descricoes:
   circ_Tin_variacao_K: "Variação da entrada abaixo disto (K) sugere fluido parado"
   circ_frac_parado: "Fração do gradiente célula–entrada acima da qual o fluido parece parado"
   circ_frac_circula: "Fração abaixo da qual há circulação"
-  residuo_aviso_pct: "Resíduo do balanço de energia (%) que gera aviso"
-  residuo_erro_pct: "Resíduo do balanço de energia (%) que gera erro"
-  energia_min_kJ: "Energia mínima (kJ) para avaliar o balanço"
   dT_aquecedor: "ΔT no aquecedor: saída − retorno (K)"
   aquecedor_ligado: "Verdadeiro quando duty e vazão passam dos mínimos"
-  dT_aquecedor_esperado: "ΔT que a potência esperada daria com a vazão medida (K)"
-  Q_aquecedor: "Calor do aquecedor (W), do laço normal ou do HIL"
   T_bateria: "Mediana das células, sem as fora da curva (°C)"
   repouso: "Verdadeiro quando o laço está parado e estável"
   Tb_suave: "T_bateria suavizada (5 min)"
@@ -131,7 +125,7 @@ regras:
     nivel: info
     categoria: leitura
   - id: L02
-    nome: Alinhamento incerto entre arquivos
+    nome: Alinhamento incerto entre fontes de dados
     tipo: notas_leitura
     fonte: alinhamento
     nivel: aviso
@@ -142,6 +136,12 @@ regras:
     fonte: erros_orion
     nivel: aviso
     categoria: leitura
+  - id: L04
+    nome: Colunas sem sinal definido
+    tipo: notas_leitura
+    fonte: colunas_sem_sinal
+    nivel: aviso
+    categoria: leitura
 
   # ---------------------------------------------------------------- qualidade
   - id: Q01
@@ -150,22 +150,14 @@ regras:
     nivel: aviso
     categoria: qualidade
     se: com_bateria
-    por_tipo:
-      labview: [duty_pct, valve_pct, flow_lpm, T_heater_out, T_return, T_cp_in, T_cp_out]
-      legacy: [duty_pct, valve_pct, flow_lpm]
-      logger: [flow_lpm, T_cp_in, T_cp_out]
-      hil: [duty_pct, flow_lpm, flow_tank_lpm, T_heater_out, T_cp_in, T_cp_out, T_tank_in, T_tank_out]
+    sinais: [flow_lpm, T_cp_in, T_cp_out]
   - id: Q01b
     nome: Sinais esperados ausentes (ensaio sem bateria)
     tipo: sinais_obrigatorios
     nivel: aviso
     categoria: qualidade
     se: não com_bateria
-    por_tipo:
-      labview: [duty_pct, valve_pct, flow_lpm, T_heater_out, T_return]
-      legacy: [duty_pct, valve_pct, flow_lpm]
-      logger: [flow_lpm]
-      hil: [duty_pct, flow_lpm, flow_tank_lpm, T_heater_out, T_cp_in, T_cp_out, T_tank_in, T_tank_out]
+    sinais: [duty_pct, flow_lpm, T_heater_out]
   - id: Q02
     nome: "{rotulo} sem leitura no ensaio inteiro"
     tipo: ensaio
@@ -305,15 +297,6 @@ regras:
     mensagem: >-
       Valor idêntico por {sensor_travado_min:.0f} min ou mais: sensor travado, ou a coluna guarda um setpoint e
       não uma medição.
-  - id: Q09
-    nome: T ambiente medida difere do nome do ensaio
-    tipo: nome_ensaio
-    nivel: aviso
-    categoria: qualidade
-    parametro: TA
-    valor: T_amb
-    estatistica: mediana
-    tolerancia: tamb_tol_K
   - id: Q10
     nome: Medidor de vazão sem leitura
     tipo: ensaio
@@ -334,25 +317,11 @@ regras:
     quando: aquecedor_ligado
     duracao_s: duty_janela_s
     parte: segunda_metade
-    se_trecho: media(dT_aquecedor_esperado) > 0.2
-    exigir: media(dT_aquecedor) >= aquecedor_resposta_min * media(dT_aquecedor_esperado)
+    se_trecho: media(duty_pct) >= aquecedor_duty_teste_pct
+    exigir: media(dT_aquecedor) >= aquecedor_subida_min_K
     mensagem: >-
-      Duty {media(duty_pct):.0f}%: ΔT no aquecedor {media(dT_aquecedor):.2f} K, esperado
-      ~{media(dT_aquecedor_esperado):.2f} K.
-  - id: F02
-    nome: Potência do aquecedor diferente do esperado
-    tipo: trechos
-    nivel: aviso
-    categoria: fisica
-    quando: aquecedor_ligado
-    duracao_s: duty_janela_s
-    parte: segunda_metade
-    se_trecho: media(P_aquecedor_esperada) > 50
-    exigir: entre(media(Q_aquecedor) / media(P_aquecedor_esperada), aquecedor_razao_min, aquecedor_razao_max)
-    um_alerta: true
-    mensagem: >-
-      {media(Q_aquecedor):.0f} W medidos para {media(P_aquecedor_esperada):.0f} W esperados (razão
-      {media(Q_aquecedor) / media(P_aquecedor_esperada):.2f}). Confira o sensor de entrada do aquecedor.
+      Duty {media(duty_pct):.0f}% por {duty_janela_s / 60:.0f} min ou mais: a saída do aquecedor ficou só
+      {media(dT_aquecedor):.2f} K acima do retorno (mínimo {aquecedor_subida_min_K:g} K).
   - id: F03
     nome: Diferença de temperatura no aquecedor desligado
     tipo: condicao
@@ -478,22 +447,11 @@ regras:
       Células subiram {subida_celulas:.0f} K; entrada da cold plate variou {variacao_entrada:.1f} K; célula − entrada
       chegou a {100 * frac_gradiente:.0f}% da subida das células.
   - id: F11b
-    nome: Sem sinal de circulação na cold plate
+    nome: Temperaturas sugerem fluido parado
     tipo: ensaio
     nivel: aviso
     categoria: fisica
-    se: com_bateria e n_celulas >= 5 e existe(T_cp_in) e existe(CF) e subida_celulas >= circ_subida_celulas_min_K
-    exigir: não (fluido_parado e se_existir(medidor_sem_leitura, 1))
-    mensagem: >-
-      O nome do ensaio indica CF={CF:g} L/min, mas as temperaturas sugerem fluido parado. Células subiram
-      {subida_celulas:.0f} K; entrada da cold plate variou {variacao_entrada:.1f} K; célula − entrada chegou a
-      {100 * frac_gradiente:.0f}% da subida das células.
-  - id: F11d
-    nome: Temperaturas sugerem fluido parado
-    tipo: ensaio
-    nivel: info
-    categoria: fisica
-    se: com_bateria e n_celulas >= 5 e existe(T_cp_in) e não existe(CF) e subida_celulas >= circ_subida_celulas_min_K
+    se: com_bateria e n_celulas >= 5 e existe(T_cp_in) e subida_celulas >= circ_subida_celulas_min_K
     exigir: não (fluido_parado e se_existir(medidor_sem_leitura, 1))
     mensagem: *circ
   - id: F11c
@@ -507,27 +465,6 @@ regras:
       Medidor: {mediana(flow_lpm):.1f} L/min. Células subiram {subida_celulas:.0f} K; entrada variou
       {variacao_entrada:.1f} K. Pode ser normal sem controle de temperatura do fluido.
 
-  # ---------------------------------------------------------------- balanços
-  - id: B01
-    nome: "Balanço da interface cold plate ↔ tanque: resíduo de {residuo_pct(hil_interface):.0f}%"
-    tipo: ensaio
-    nivel: erro
-    categoria: balanco
-    se: trocado_kJ(hil_interface) >= energia_min_kJ
-    exigir: residuo_pct(hil_interface) <= residuo_erro_pct
-    mensagem: >-
-      Resíduo {residuo_kJ(hil_interface):+.0f} kJ para ~{trocado_kJ(hil_interface):.0f} kJ trocados (inclui perdas
-      ao ambiente e energia armazenada).
-  - id: B01b
-    nome: "Balanço da interface cold plate ↔ tanque: resíduo de {residuo_pct(hil_interface):.0f}%"
-    tipo: ensaio
-    nivel: aviso
-    categoria: balanco
-    se: trocado_kJ(hil_interface) >= energia_min_kJ e residuo_pct(hil_interface) <= residuo_erro_pct
-    exigir: residuo_pct(hil_interface) <= residuo_aviso_pct
-    mensagem: >-
-      Resíduo {residuo_kJ(hil_interface):+.0f} kJ para ~{trocado_kJ(hil_interface):.0f} kJ trocados.
-
   # ---------------------------------------------------------------- exemplos (desligados)
   - id: U01
     nome: Saída do aquecedor acima de 70 °C
@@ -540,13 +477,11 @@ regras:
     duracao_s: 10
     mensagem: Limite de segurança do laço.
   - id: U02
-    nome: Vazão medida vs. CF do nome
-    tipo: nome_ensaio
+    nome: Vazão abaixo de 1 L/min com a bomba ligada
+    tipo: condicao
     ativa: false
     nivel: aviso
     categoria: usuario
-    parametro: CF
-    valor: flow_lpm
-    estatistica: mediana
-    quando: flow_lpm > vazao_min_lpm
-    tolerancia: 1.0
+    quando: pump_hz > 10
+    exigir: flow_lpm >= 1
+    duracao_s: 60

@@ -30,9 +30,9 @@ class Worker(QtCore.QObject):
     progress = QtCore.Signal(str)
     finished = QtCore.Signal()
 
-    def __init__(self, refs, with_orion, smooth_s, perfil=None):
+    def __init__(self, refs, with_orion, perfil=None):
         super().__init__()
-        self.refs, self.with_orion, self.smooth_s, self.perfil = refs, with_orion, smooth_s, perfil
+        self.refs, self.with_orion, self.perfil = refs, with_orion, perfil
         self._stop = False
 
     def stop(self):
@@ -46,7 +46,7 @@ class Worker(QtCore.QObject):
             try:
                 self.progress.emit(f"[{i}/{len(self.refs)}] {ref.name}")
                 e = model.load(ref, with_orion=self.with_orion, progress=lambda m: self.progress.emit(m))
-                rep = checks.run(e, smooth_s=self.smooth_s, perfil=self.perfil)
+                rep = checks.run(e, perfil=self.perfil)
                 self.done.emit(ref, rep)
             except Exception as ex:  # noqa: BLE001
                 ex.tb = traceback.format_exc()
@@ -106,10 +106,10 @@ class PlotStack(pg.GraphicsLayoutWidget):
         self._vb2.append(vb2)
         return p, vb2, leg
 
-    def show_report(self, rep, smooth_s):
+    def show_report(self, rep):
         self.clear_all()
         t = panels.time_axis(rep)
-        pans = panels.build(rep, smooth_s)
+        pans = panels.build(rep)
         dur = max(rep.ensaio.duration_s, 1.0)
         for row, pan in enumerate(pans):
             p, vb2, leg = self._make_plot(row, pan.title, pan.ylabel, pan.y2label)
@@ -222,9 +222,71 @@ class Explorer(QtWidgets.QWidget):
                 k += 1
 
 
+# ------------------------------------------------------------------ abrir pasta
+class OpenDialog(QtWidgets.QDialog):
+    """Escolha da pasta, de como agrupar os arquivos e do perfil de verificação."""
+
+    def __init__(self, parent, folder: str, por_pasta: bool, perfil: str | None):
+        super().__init__(parent)
+        self.setWindowTitle("Abrir ensaios")
+        self.setMinimumWidth(620)
+        lay = QtWidgets.QVBoxLayout(self)
+        row = QtWidgets.QHBoxLayout()
+        self.ed = QtWidgets.QLineEdit(folder)
+        b = QtWidgets.QPushButton("Escolher…")
+        b.clicked.connect(self._browse)
+        row.addWidget(QtWidgets.QLabel("Pasta:"))
+        row.addWidget(self.ed, 1)
+        row.addWidget(b)
+        lay.addLayout(row)
+        self.chk = QtWidgets.QCheckBox("Cada pasta com arquivos de dados é um ensaio (junta os arquivos dela)")
+        self.chk.setChecked(por_pasta)
+        self.chk.setToolTip("Marcado: todos os .csv/.mat de uma pasta formam um ensaio (ex. a032: LabVIEW + logger + "
+                            "Orion + fonte), sincronizados e unidos num dataset único.\n"
+                            "Desmarcado: cada arquivo de dados é um ensaio sozinho (ex. HIL_v2).")
+        lay.addWidget(self.chk)
+        info = QtWidgets.QLabel(
+            "As subpastas também são lidas. Cada arquivo é ligado a uma <i>fonte de dados</i> pelo nome "
+            "(Configuração › Leitura de arquivos). Quando o mesmo arquivo existe em .csv e .mat, fica o .csv.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#555")
+        lay.addWidget(info)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(QtWidgets.QLabel("Perfil de verificação:"))
+        self.cmb = QtWidgets.QComboBox()
+        self.cmb.setToolTip("Conjunto de regras usado nestes ensaios (Configuração › Perfis)")
+        for p in profiles.list_profiles():
+            if not p.erros:
+                self.cmb.addItem(p.nome, p.nome)
+                self.cmb.setItemData(self.cmb.count() - 1, p.descricao, QtCore.Qt.ToolTipRole)
+        i = self.cmb.findData(perfil)
+        self.cmb.setCurrentIndex(max(0, i))
+        row.addWidget(self.cmb, 1)
+        lay.addLayout(row)
+        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        bb.button(QtWidgets.QDialogButtonBox.Ok).setText("Abrir")
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _browse(self):
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Pasta com os ensaios", self.ed.text())
+        if d:
+            self.ed.setText(d)
+
+    def folder(self) -> str:
+        return self.ed.text().strip()
+
+    def por_pasta(self) -> bool:
+        return self.chk.isChecked()
+
+    def perfil(self) -> str | None:
+        return self.cmb.currentData()
+
+
 # ------------------------------------------------------------------ janela
 class MainWindow(QtWidgets.QMainWindow):
-    COLS = ["Ensaio", "Tipo", "Erros", "Avisos", "Duração (min)"]
+    COLS = ["Ensaio", "Fontes", "Erros", "Avisos", "Duração (min)"]
 
     def __init__(self):
         super().__init__()
@@ -242,7 +304,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._build_ui()
         last = self.settings.value("ultima_pasta")
         if last and Path(last).is_dir():
-            self.open_folder(Path(last))
+            self.open_folder(Path(last), self._por_pasta())
 
     # --- interface
     def _build_ui(self):
@@ -266,15 +328,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.chk_orion.setChecked(True)
         self.chk_orion.setToolTip("Lê o log do BMS (corrente, SOC). Logs em CSV podem ter centenas de MB.")
         tb.addWidget(self.chk_orion)
-        tb.addWidget(QtWidgets.QLabel("  Média móvel do calor (s): "))
-        self.spin_smooth = QtWidgets.QSpinBox(minimum=0, maximum=600, value=30, singleStep=10)
-        self.spin_smooth.setToolTip("Janela da média móvel das potências Q (gráficos, energias e regras). 0 = sem média")
-        tb.addWidget(self.spin_smooth)
-        self.spin_smooth.editingFinished.connect(self.recompute_current)
         tb.addWidget(QtWidgets.QLabel("  Perfil: "))
         self.cmb_perfil = QtWidgets.QComboBox()
         self.cmb_perfil.setMinimumWidth(160)
-        self.cmb_perfil.setToolTip("Automático: cada ensaio usa o perfil de maior prioridade que serve para ele")
+        self.cmb_perfil.setToolTip("Perfil de verificação usado em todos os ensaios da lista. Mudar refaz as "
+                                   "verificações sem reler os arquivos.")
         self.cmb_perfil.activated.connect(lambda _: self.rerun_checks())
         tb.addWidget(self.cmb_perfil)
         self._fill_profile_combo()
@@ -338,7 +396,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.addTab(self.explorer, "Explorar sinais")
         for i, t in enumerate(["Gráficos empilhados com o mesmo eixo de tempo; faixas = trechos com erro/aviso",
                                "Lista de alertas; duplo clique leva ao trecho nos gráficos",
-                               "Características, energias, regras avaliadas, arquivos e mapeamento",
+                               "Características, fontes de dados e alinhamento, regras avaliadas e colunas",
                                "Escolha livre de sinais num gráfico"]):
             self.tabs.setTabToolTip(i, t)
         split.addWidget(self.tabs)
@@ -347,7 +405,6 @@ class MainWindow(QtWidgets.QMainWindow):
         # ---- áreas principais
         self.config = ConfigPage()
         self.config.profiles_saved.connect(self._on_profiles_changed)
-        self.config.mapping_changed.connect(self._on_mapping_changed)
         self.config.file_saved.connect(self._on_file_saved)
         self.help = QtWidgets.QTextBrowser()
         self.help.setOpenExternalLinks(True)
@@ -360,7 +417,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.main.addTab(self.config, "⚙  Configuração")
         self.main.addTab(self.help, "❓  Ajuda")
         self.main.setTabToolTip(0, "Abrir e verificar ensaios: gráficos, alertas, resumo e sinais")
-        self.main.setTabToolTip(1, "Perfis, verificações (regras), mapeamento de colunas e arquivos de configuração")
+        self.main.setTabToolTip(1, "Perfis, verificações (regras), sinais, leitura de arquivos e gráficos")
         self.main.setTabToolTip(2, "Guia de uso, formatos, tipos de regra e funções das expressões")
         self.main.currentChanged.connect(self._on_tab)
         self.setCentralWidget(self.main)
@@ -368,21 +425,32 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status.showMessage("Abra a pasta com os ensaios (Pump Tests, DETEBAT Tests, HIL…)")
 
     # --- pastas e ensaios
-    def choose_folder(self):
-        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Pasta com os ensaios",
-                                                       self.settings.value("ultima_pasta", str(Path.home())))
-        if d:
-            self.open_folder(Path(d))
+    def _por_pasta(self) -> bool:
+        return str(self.settings.value("por_pasta", "true")).lower() in ("true", "1")
 
-    def open_folder(self, root: Path):
+    def choose_folder(self):
+        dlg = OpenDialog(self, self.settings.value("ultima_pasta", str(Path.home())), self._por_pasta(),
+                         self.cmb_perfil.currentData())
+        if dlg.exec() != QtWidgets.QDialog.Accepted or not dlg.folder():
+            return
+        self.settings.setValue("por_pasta", dlg.por_pasta())
+        i = self.cmb_perfil.findData(dlg.perfil())
+        if i >= 0:
+            self.cmb_perfil.setCurrentIndex(i)
+            self.settings.setValue("perfil", dlg.perfil())
+        self.open_folder(Path(dlg.folder()), dlg.por_pasta())
+
+    def open_folder(self, root: Path, por_pasta: bool = True):
         self.settings.setValue("ultima_pasta", str(root))
-        self.refs = model.discover(root)
+        self._root, self._root_por_pasta = root, por_pasta
+        self.refs = model.discover(root, por_pasta=por_pasta)
         self.reports.clear()
-        self.lbl_root.setText(f"<b>{html.escape(str(root))}</b><br>{len(self.refs)} ensaio(s)")
+        modo = "cada pasta com dados é um ensaio" if por_pasta else "cada arquivo é um ensaio"
+        self.lbl_root.setText(f"<b>{html.escape(str(root))}</b><br>{len(self.refs)} ensaio(s) · {modo}")
         self.table.setRowCount(len(self.refs))
         for r, ref in enumerate(self.refs):
             name = QtWidgets.QTableWidgetItem(ref.name)
-            name.setToolTip(str(ref.folder))
+            name.setToolTip(str(ref.folder) + "\n" + "\n".join(f.name for f in ref.files))
             name.setData(QtCore.Qt.UserRole, ref.key)
             self.table.setItem(r, 0, name)
             for c in range(1, len(self.COLS)):
@@ -417,7 +485,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._show_on_done = refs[0].key if show else None
         self._thread = QtCore.QThread(self)
-        self._worker = Worker(refs, self.chk_orion.isChecked(), float(self.spin_smooth.value()), self.perfil_escolhido())
+        self._worker = Worker(refs, self.chk_orion.isChecked(), self.perfil_escolhido())
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(lambda m: self.status.showMessage(m))
@@ -453,7 +521,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         if r is not None:
             e = res.ensaio
-            vals = [e.family, str(res.count("erro")), str(res.count("aviso")), f"{e.duration_s / 60:.0f}"]
+            vals = [", ".join(e.fontes), str(res.count("erro")), str(res.count("aviso")), f"{e.duration_s / 60:.0f}"]
             for c, v in enumerate(vals, start=1):
                 self.table.item(r, c).setText(v)
             cor = COR_LINHA["erro"] if res.count("erro") else COR_LINHA["aviso"] if res.count("aviso") else QtGui.QColor("#e6f4ea")
@@ -465,11 +533,11 @@ class MainWindow(QtWidgets.QMainWindow):
     # --- exibição
     def show_report(self, rep):
         self.current = rep
-        self.stack.show_report(rep, float(self.spin_smooth.value()))
+        self.stack.show_report(rep)
         self._fill_alerts(rep)
         self.summary.setHtml(self._summary_html(rep))
         self.explorer.set_report(rep)
-        self.config.set_ensaio(rep.ensaio, float(self.spin_smooth.value()))
+        self.config.set_ensaio(rep.ensaio)
         if self.main.currentWidget() is self.help:
             self._refresh_help()
         e = rep.ensaio
@@ -478,34 +546,34 @@ class MainWindow(QtWidgets.QMainWindow):
     def recompute_current(self):
         if self.current is None:
             return
-        rep = checks.run(self.current.ensaio, smooth_s=float(self.spin_smooth.value()), perfil=self.perfil_escolhido())
+        rep = checks.run(self.current.ensaio, perfil=self.perfil_escolhido())
         self.reports[rep.ensaio.ref.key] = rep
         self.show_report(rep)
 
-    # --- perfis, mapeamento e configuração
+    # --- perfis e configuração
     def perfil_escolhido(self):
-        nome = self.cmb_perfil.currentData() if hasattr(self, "cmb_perfil") else None
-        return None if not nome or nome == profiles.AUTO else nome
+        return self.cmb_perfil.currentData() if hasattr(self, "cmb_perfil") else None
 
     def _fill_profile_combo(self, keep=None):
-        keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", profiles.AUTO)
+        keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", "Padrão")
         self.cmb_perfil.clear()
-        self.cmb_perfil.addItem(profiles.AUTO, profiles.AUTO)
         for p in profiles.list_profiles():
             if not p.erros:
                 self.cmb_perfil.addItem(p.nome, p.nome)
         i = self.cmb_perfil.findData(keep)
+        if i < 0:
+            i = self.cmb_perfil.findData("Padrão")
         self.cmb_perfil.setCurrentIndex(max(0, i))
 
     def rerun_checks(self):
         """Roda de novo as regras nos ensaios já lidos (sem ler os arquivos)."""
         self.settings.setValue("perfil", self.cmb_perfil.currentData())
-        smooth, perfil = float(self.spin_smooth.value()), self.perfil_escolhido()
+        perfil = self.perfil_escolhido()
         cur = self.current.ensaio.ref.key if self.current is not None else None
         for key, old in list(self.reports.items()):
             if isinstance(old, Exception):
                 continue
-            rep = checks.run(old.ensaio, smooth_s=smooth, perfil=perfil)
+            rep = checks.run(old.ensaio, perfil=perfil)
             self._show_on_done = cur
             self._on_done(old.ensaio.ref, rep)
         self._show_on_done = None
@@ -515,8 +583,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._fill_profile_combo()
         self.rerun_checks()
 
-    def _on_mapping_changed(self):
-        """O mapeamento muda a leitura: descarta o que foi lido e relê o ensaio aberto."""
+    def _reread(self):
+        """Sinais e leitura mudam o dataset: descarta o que foi lido e relê o ensaio aberto."""
         cur = self.current.ensaio.ref if self.current is not None else None
         self.reports.clear()
         for r in range(self.table.rowCount()):
@@ -530,17 +598,17 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_file_saved(self, name):
         config.reload()
         if name == "leitura":
-            last = self.settings.value("ultima_pasta")
-            if last and Path(last).is_dir():
+            root = getattr(self, "_root", None)
+            if root is not None and Path(root).is_dir():
                 cur = self.current.ensaio.ref if self.current is not None else None
-                self.open_folder(Path(last))
+                self.open_folder(Path(root), self._root_por_pasta)
                 if cur is not None:
                     self._run([r for r in self.refs if r.key == cur.key] or [cur], show=True)
         elif name == "graficos":
             if self.current is not None:
                 self.show_report(self.current)
         else:
-            self._on_mapping_changed()
+            self._reread()
 
     def _on_tab(self, _i):
         if self.main.currentWidget() is self.help:
@@ -548,15 +616,14 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _refresh_help(self):
         e = self.current.ensaio if self.current is not None else None
-        prof = profiles.select(e.name, e.family, self.perfil_escolhido()) if e is not None else (
-            profiles.get(self.perfil_escolhido()) if self.perfil_escolhido() else profiles.default())
+        prof = profiles.get_or_default(self.perfil_escolhido())
         pos = self.help.verticalScrollBar().value()
         self.help.setHtml(help_html(prof, e))
         self.help.verticalScrollBar().setValue(pos)
 
     def choose_config_dir(self):
         d = QtWidgets.QFileDialog.getExistingDirectory(
-            self, "Pasta de configuração (perfis e mapeamento)", str(config.user_dir()))
+            self, "Pasta de configuração (perfis e arquivos .yaml)", str(config.user_dir()))
         if not d:
             return
         self.settings.setValue("pasta_config", d)
@@ -572,7 +639,7 @@ class MainWindow(QtWidgets.QMainWindow):
         config.reload()
         self._fill_profile_combo()
         self.config.reload_all()
-        self._on_mapping_changed()
+        self._reread()
 
     def _fill_alerts(self, rep):
         al = rep.alerts
@@ -600,27 +667,23 @@ class MainWindow(QtWidgets.QMainWindow):
         e = rep.ensaio
         s = checks.summary(rep)
         rows = "".join(f"<tr><td>{html.escape(str(k))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in s.items())
-        energ = "".join(
-            f"<tr><td>{html.escape(el.label)}{' (a confirmar)' if el.confirmar else ''}</td>"
-            f"<td>{html.escape(schema.signal_info(el.T_in).label)} → {html.escape(schema.signal_info(el.T_out).label)}</td>"
-            f"<td>{el.energy_kJ(e.df['t_s']):.0f}</td><td>{np.nanmean(el.Q):.0f}</td></tr>"
-            for el in rep.elements.values())
         runs = "".join(f"<li>{r.codigo} {html.escape(r.nome)}: {'avaliada' if r.avaliada else '<i>não avaliada (' + html.escape(r.motivo or 'faltam sinais') + ')</i>'}"
                        f"{f' — {len(r.alertas)} alerta(s)' if r.alertas else ''}</li>" for r in rep.runs)
-        files = "".join(f"<li><b>{k}</b>: {html.escape(str(v))}</li>" for k, v in e.sources.items())
-        mp = "".join(f"<tr><td>{k}</td><td>{html.escape(schema.signal_info(k).label)}</td><td>{html.escape(str(v))}</td>"
-                     f"<td>{'a confirmar' if schema.signal_info(k).confirmar else ''}</td></tr>"
-                     for k, v in sorted(e.mapping.items()))
+        files = "".join(
+            f"<tr><td><b>{html.escape(k)}</b></td><td>{html.escape(Path(v).name)}</td>"
+            f"<td>{html.escape(e.syncs[k].describe() if k in e.syncs else 'principal (referência de tempo)')}</td></tr>"
+            for k, v in e.fontes.items())
+        cols = "".join(f"<tr><td>{html.escape(str(c.get('fonte', '')))}</td><td>{html.escape(str(c['coluna']))}</td>"
+                       f"<td>{html.escape(str(c.get('sinal') or ''))}</td><td>{html.escape(str(c.get('origem', '')))}</td></tr>"
+                       for c in e.columns)
         return f"""<h2>{html.escape(e.name)}</h2>
         <p>Perfil de verificação: <b>{html.escape(rep.perfil)}</b></p>
         <h3>Características</h3><table border=1 cellspacing=0 cellpadding=3>{rows}</table>
-        <h3>Trocas de calor (calor ganho pelo fluido)</h3>
-        <table border=1 cellspacing=0 cellpadding=3><tr><th>Elemento</th><th>Sensores</th><th>Energia [kJ]</th><th>Q médio [W]</th></tr>{energ}</table>
-        <h3>Arquivos usados</h3><ul>{files}</ul>
+        <h3>Fontes de dados</h3><table border=1 cellspacing=0 cellpadding=3>
+        <tr><th>Fonte</th><th>Arquivo</th><th>Alinhamento</th></tr>{files}</table>
         <h3>Regras</h3><ul>{runs}</ul>
-        <h3>Mapeamento de colunas</h3><table border=1 cellspacing=0 cellpadding=3>
-        <tr><th>Canônico</th><th>Descrição</th><th>Origem</th><th></th></tr>{mp}</table>
-        <p>Colunas não reconhecidas: {html.escape(', '.join(map(str, e.unmapped)) or 'nenhuma')}</p>"""
+        <h3>Colunas e sinais</h3><table border=1 cellspacing=0 cellpadding=3>
+        <tr><th>Fonte</th><th>Coluna</th><th>Sinal</th><th>Como</th></tr>{cols}</table>"""
 
     # --- exportação
     def export_html(self):
@@ -630,7 +693,7 @@ class MainWindow(QtWidgets.QMainWindow):
         f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar relatório", str(Path.home() / f"{name}.html"),
                                                      "HTML (*.html)")
         if f:
-            report.save_html(self.current, Path(f), float(self.spin_smooth.value()))
+            report.save_html(self.current, Path(f))
             QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(f))
 
     def export_excel(self):

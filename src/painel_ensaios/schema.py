@@ -8,7 +8,7 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-from . import config, mapping as usermap
+from . import config
 
 
 @dataclass(frozen=True)
@@ -25,26 +25,24 @@ def _norm(name: str) -> str:
 
 
 @lru_cache(maxsize=None)
-def _alias_index() -> dict[str, str]:
-    idx = {}
+def _alias_index() -> dict[str, tuple[str, int]]:
+    """nome de coluna normalizado -> (sinal, prioridade). Prioridade = posição na lista de aliases."""
+    idx: dict[str, tuple[str, int]] = {}
     for canon, spec in config.load("signals")["signals"].items():
-        idx[_norm(canon)] = canon
-        for a in spec.get("aliases", []):
-            idx[_norm(a)] = canon
+        aliases = list(spec.get("aliases") or [])
+        for i, a in enumerate(aliases):
+            idx.setdefault(_norm(a), (canon, i))
+        idx.setdefault(_norm(canon), (canon, len(aliases)))
     return idx
 
 
 def all_signals() -> dict[str, dict]:
-    """Sinais canônicos do signals.yaml mais os sinais novos criados no mapeamento."""
-    out = dict(config.load("signals")["signals"])
-    for k, v in usermap.load().sinais.items():
-        out.setdefault(k, v or {})
-    return out
+    return dict(config.load("signals")["signals"])
 
 
 def signal_info(name: str) -> SignalInfo:
     sc = config.load("signals")
-    spec = sc["signals"].get(name) or usermap.load().sinais.get(name)
+    spec = sc["signals"].get(name)
     if spec:
         return SignalInfo(name, spec.get("label", name), spec.get("unit", ""), spec.get("group", "outros"),
                           bool(spec.get("confirmar", False)))
@@ -53,84 +51,86 @@ def signal_info(name: str) -> SignalInfo:
         if m:
             n = int(m.group(1))
             return SignalInfo(name, p["label"].format(n=n), p["unit"], p["group"])
-    return SignalInfo(name, name, "", "outros")
+    return SignalInfo(name, name, "", "sem sinal")
 
 
-def canonical_name(col: str) -> str | None:
+def canonical(col: str) -> tuple[str, int] | None:
+    """(sinal, prioridade) de uma coluna original, ou None se nenhum alias casa."""
     c = _alias_index().get(_norm(col))
     if c:
         return c
     for p in config.load("signals").get("patterns", []):
         m = re.match(p["regex"], str(col).strip())
         if m:
-            return p["template"].format(n=int(m.group(1)))
+            return p["template"].format(n=int(m.group(1))), 0
     return None
+
+
+def canonical_name(col: str) -> str | None:
+    c = canonical(col)
+    return c[0] if c else None
+
+
+def safe_name(col: str) -> str:
+    """Nome de coluna sem sinal definido, usável nas expressões (letras, números e _)."""
+    s = re.sub(r"\W+", "_", str(col).strip(), flags=re.UNICODE).strip("_") or "coluna"
+    return s if not s[0].isdigit() else f"c_{s}"
 
 
 @dataclass
 class CanonResult:
-    df: pd.DataFrame
-    mapping: dict[str, str]          # canônico -> coluna original
-    unmapped: list[str]
-    sentinels: dict[str, int]        # canônico -> nº de valores sentinela removidos
-    columns: list[dict] = None       # uma linha por coluna original: como foi tratada
+    df: pd.DataFrame                 # t_s + sinais + colunas sem sinal (nome original)
+    mapping: dict[str, str]          # sinal -> coluna original
+    ranks: dict[str, int]            # sinal -> prioridade do alias usado (0 = preferido)
+    unmapped: list[str]              # colunas numéricas sem sinal (já com nome seguro)
+    sentinels: dict[str, int]        # sinal -> nº de valores sentinela removidos
+    columns: list[dict]              # uma linha por coluna original: como foi tratada
 
 
-def canonicalize(raw: pd.DataFrame, test_name: str | None = None) -> CanonResult:
-    """Converte as colunas para os sinais canônicos.
+def canonicalize(raw: pd.DataFrame) -> CanonResult:
+    """Converte as colunas de UMA fonte de dados para os sinais de signals.yaml.
 
-    O mapeamento do usuário (mapeamento.yaml) vem antes dos aliases e pode
-    ignorar colunas ou corrigir escala/offset.
-    """
+    Se duas colunas casam com o mesmo sinal, fica a de alias mais à esquerda na
+    lista. Colunas numéricas sem alias ficam com o nome original."""
     sentinel = float(config.load("signals").get("sentinel_abs", 1e30))
     out = {"t_s": raw["t_s"].astype(float).to_numpy()}
-    mapping, unmapped, sentinels, report = {}, [], {}, []
-    urules = usermap.rules_for(test_name)
+    mapping, ranks, unmapped, sentinels, report = {}, {}, [], {}, []
     plan = []
     for col in raw.columns:
         if col == "t_s":
             continue
-        ur = usermap.find(urules, col)
-        if ur is not None:
-            if ur.ignorar:
-                report.append(dict(coluna=str(col), sinal=None, origem="ignorada (usuário)", escopo=ur.escopo,
-                                   escala=1.0, offset=0.0))
+        c = canonical(col)
+        if c is None and _norm(col) in _time_cols():
+            report.append(dict(coluna=str(col), sinal="t_s", origem="tempo"))
+            continue
+        if c is None:
+            if not pd.api.types.is_numeric_dtype(raw[col]):
+                report.append(dict(coluna=str(col), sinal=None, origem="texto (ignorada)"))
                 continue
-            plan.append((0, col, ur.sinal, ur))
+            plan.append((10 ** 6, col, None))
         else:
-            canon = canonical_name(col)
-            if canon is None and _norm(col) in _time_cols():
-                report.append(dict(coluna=str(col), sinal="t_s", origem="tempo", escopo="", escala=1.0, offset=0.0))
-                continue
-            if canon is None:
-                numeric = pd.api.types.is_numeric_dtype(raw[col])
-                if numeric:
-                    unmapped.append(col)
-                report.append(dict(coluna=str(col), sinal=None, origem="não reconhecida" if numeric else "texto",
-                                   escopo="", escala=1.0, offset=0.0))
-                continue
-            plan.append((1, col, canon, None))
-    plan.sort(key=lambda p: p[0])            # mapeamento do usuário primeiro
-    for _, col, canon, ur in plan:
-        if canon in out:          # duplicado: mantém o primeiro
-            report.append(dict(coluna=str(col), sinal=canon, origem="duplicada (descartada)",
-                               escopo="", escala=1.0, offset=0.0))
+            plan.append((c[1], col, c[0]))
+    plan.sort(key=lambda p: p[0])
+    for rank, col, canon in plan:
+        name = canon or safe_name(col)
+        if name in out:
+            report.append(dict(coluna=str(col), sinal=name, origem="repetida (alias de menor prioridade)"))
             continue
         v = pd.to_numeric(raw[col], errors="coerce").astype(float).to_numpy()
         bad = np.abs(v) > sentinel
         if bad.any():
-            sentinels[canon] = int(bad.sum())
+            sentinels[name] = int(bad.sum())
             v = np.where(bad, np.nan, v)
-        if ur is not None and (ur.escala != 1.0 or ur.offset != 0.0):
-            v = v * ur.escala + ur.offset
-        out[canon] = v
-        mapping[canon] = col
-        report.append(dict(coluna=str(col), sinal=canon, origem="usuário" if ur is not None else "automático",
-                           escopo=ur.escopo if ur else "", escala=ur.escala if ur else 1.0,
-                           offset=ur.offset if ur else 0.0))
+        out[name] = v
+        if canon:
+            mapping[canon], ranks[canon] = col, rank
+            report.append(dict(coluna=str(col), sinal=canon, origem=f"alias {rank + 1}"))
+        else:
+            unmapped.append(name)
+            report.append(dict(coluna=str(col), sinal=name, origem="sem sinal (nome original)"))
     df = pd.DataFrame(out)
     df = df[np.isfinite(df["t_s"])].sort_values("t_s", kind="stable").reset_index(drop=True)
-    return CanonResult(df, mapping, unmapped, sentinels, report)
+    return CanonResult(df, mapping, ranks, unmapped, sentinels, report)
 
 
 @lru_cache(maxsize=None)
