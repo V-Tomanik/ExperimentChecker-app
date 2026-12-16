@@ -52,8 +52,8 @@ def smooth(series: pd.Series, t_s, window_s: float) -> pd.Series:
     return series.rolling(n, center=True, min_periods=max(1, n // 3)).mean()
 
 
-def compute_elements(e: Ensaio, smooth_s: float = 0.0) -> dict[str, Element]:
-    cfg = config.load("thermal")
+def compute_elements(e: Ensaio, smooth_s: float = 0.0, cfg: dict | None = None) -> dict[str, Element]:
+    cfg = cfg or config.load("thermal")
     out = {}
     for key, spec in cfg.get("elements", {}).items():
         fams = spec.get("familias")
@@ -89,8 +89,8 @@ class Balance:
         return 100.0 * abs(self.residual_kJ) / (self.throughput_kJ / 2.0)
 
 
-def compute_balances(e: Ensaio, elements: dict[str, Element]) -> dict[str, Balance]:
-    cfg = config.load("thermal")
+def compute_balances(e: Ensaio, elements: dict[str, Element], cfg: dict | None = None) -> dict[str, Balance]:
+    cfg = cfg or config.load("thermal")
     out = {}
     t = e.df["t_s"]
     for key, spec in cfg.get("balances", {}).items():
@@ -108,9 +108,9 @@ def compute_balances(e: Ensaio, elements: dict[str, Element]) -> dict[str, Balan
     return out
 
 
-def heater_expected_W(e: Ensaio) -> pd.Series | None:
+def heater_expected_W(e: Ensaio, cfg: dict | None = None) -> pd.Series | None:
     if not e.has("duty_pct"):
         return None
-    p = float(config.load("thermal")["heater"]["nominal_W"])
+    p = float((cfg or config.load("thermal"))["heater"]["nominal_W"])
     return e.df["duty_pct"].clip(0, 100) / 100.0 * p
 

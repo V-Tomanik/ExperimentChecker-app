@@ -44,6 +44,7 @@ class Context:
     elements: dict
     balances: dict
     cfg_thermal: dict = field(default_factory=dict)
+    expected: dict = field(default_factory=dict)
 
     @property
     def df(self) -> pd.DataFrame:
@@ -59,6 +60,9 @@ class RuleRun:
     nome: str
     avaliada: bool
     alertas: list[Alert]
+    codigo: str = ""
+    origem: str = "programa"       # programa | usuario
+    motivo: str = ""               # por que não foi avaliada
 
 
 _RULES: list[tuple[str, callable]] = []
@@ -68,11 +72,55 @@ class NotApplicable(Exception):
     """A regra não se aplica a este ensaio (faltam sinais)."""
 
 
-def rule(nome: str):
+def rule(codigo: str, nome: str):
     def deco(fn):
-        _RULES.append((nome, fn))
+        _RULES.append((codigo, nome, fn))
         return fn
     return deco
+
+
+# Descrição das regras do programa: o que verificam e quais limites usam
+# (chaves de config/rules.yaml, editáveis no perfil).
+BUILTIN_INFO = {
+    "L01": ("Notas de leitura e alinhamento (L01–L03).", []),
+    "Q01": ("Os sinais esperados para o tipo de ensaio existem.", ["sinais_esperados"]),
+    "Q02": ("Valores sentinela (ex. 9,9e37 = termopar aberto) foram encontrados e removidos.", []),
+    "Q03": ("Colunas praticamente sempre zeradas.", ["qualidade.coluna_zerada_frac"]),
+    "Q04": ("Buracos no tempo e tempo voltando (Q04/Q05).",
+            ["qualidade.buraco_tempo_fator", "qualidade.buraco_tempo_min_s"]),
+    "Q06": ("Valores fora da faixa física por grupo/sinal.", ["qualidade.faixas"]),
+    "Q07": ("Saltos de temperatura rápidos demais (picos).", ["qualidade.salto_temperatura_K_s"]),
+    "Q08": ("Sensor travado: sem variação por muito tempo.",
+            ["qualidade.sensor_travado_min", "qualidade.sensor_travado_tol"]),
+    "Q09": ("T ambiente medida vs. TA do nome do ensaio.", ["qualidade.tamb_tol_K"]),
+    "Q10": ("Medidor de vazão constante no mínimo (0 V, sem leitura).",
+            ["fisica.vazao_constante_std", "fisica.vazao_min_lpm"]),
+    "F01": ("Duty ligado mas a saída do aquecedor não sobe.",
+            ["fisica.duty_min_pct", "fisica.duty_janela_s", "fisica.aquecedor_resposta_min", "fisica.vazao_min_lpm"]),
+    "F02": ("Calor medido no aquecedor vs. duty × potência nominal.",
+            ["fisica.aquecedor_razao_faixa", "fisica.duty_min_pct", "fisica.duty_janela_s"]),
+    "F03": ("ΔT no aquecedor com duty 0 (offset entre sensores?).",
+            ["fisica.aquecedor_desligado_dT_K", "fisica.vazao_min_lpm"]),
+    "F04": ("Bomba ligada sem vazão medida.", ["fisica.bomba_ligada_hz", "fisica.vazao_min_lpm"]),
+    "F05": ("Válvula do chiller aberta sem queda de temperatura no laço.",
+            ["fisica.valvula_aberta_pct", "fisica.valvula_janela_s", "fisica.valvula_dT_min_K"]),
+    "F06": ("Sensores do laço discordam em repouso (offset).",
+            ["fisica.offset_isotermico_K", "fisica.offset_janela_min", "fisica.offset_estabilidade_K_min"]),
+    "F07": ("Célula fora do padrão e dispersão entre células (F07/F08).",
+            ["fisica.celula_outlier_K", "fisica.celula_dispersao_K"]),
+    "F09": ("Sentido do calor na cold plate (entrada/saída trocadas?).", ["fisica.cold_plate_sinal_tol_K"]),
+    "F10": ("Erros registrados pelo BMS Orion.", []),
+    "F11": ("Circulação real (pela temperatura de entrada) vs. medidor de vazão.",
+            ["fisica.circ_subida_celulas_min_K", "fisica.circ_Tin_variacao_K", "fisica.circ_frac_parado",
+             "fisica.circ_frac_circula"]),
+    "B01": ("Balanços de energia definidos no calor (resíduo).",
+            ["balanco.residuo_aviso_pct", "balanco.residuo_erro_pct", "balanco.energia_min_kJ"]),
+}
+
+
+def builtin_rules() -> list[tuple[str, str, str, list[str]]]:
+    """(código, nome, descrição, limites) de cada regra do programa."""
+    return [(c, n, *BUILTIN_INFO.get(c, ("", []))) for c, n, _ in _RULES]
 
 
 def need(ctx: Context, *cols):
@@ -141,7 +189,7 @@ NONZERO_EXPECTED = ("flow_lpm", "flow_tank_lpm", "I_bat", "V_mod", "pump_hz")
 
 
 # ================================================================== QUALIDADE
-@rule("Notas de leitura")
+@rule("L01", "Notas de leitura")
 def r_leitura(ctx):
     out = [Alert("info", "leitura", "L01", n) for n in ctx.e.notes]
     for name, s in ctx.e.syncs.items():
@@ -154,16 +202,17 @@ def r_leitura(ctx):
     return out
 
 
-@rule("Sinais esperados")
+@rule("Q01", "Sinais esperados")
 def r_expected(ctx):
-    miss = [s for s in EXPECTED.get(ctx.e.family, []) if not ctx.e.has(s)]
+    exp = ctx.expected if ctx.expected else EXPECTED
+    miss = [s for s in exp.get(ctx.e.family, []) if not ctx.e.has(s)]
     if ctx.e.meta.get("com_bateria") is False:
         miss = [s for s in miss if s not in ("T_cp_in", "T_cp_out")]
     return [Alert("aviso", "qualidade", "Q01", "Sinais esperados ausentes",
                   ", ".join(label(s) for s in miss), miss)] if miss else []
 
 
-@rule("Valores sentinela")
+@rule("Q02", "Valores sentinela")
 def r_sentinel(ctx):
     out, n = [], len(ctx.df)
     for sig, k in ctx.e.sentinels.items():
@@ -177,7 +226,7 @@ def r_sentinel(ctx):
     return out
 
 
-@rule("Colunas zeradas")
+@rule("Q03", "Colunas zeradas")
 def r_zero(ctx):
     thr = ctx.cfg["qualidade"]["coluna_zerada_frac"]
     out = []
@@ -191,7 +240,7 @@ def r_zero(ctx):
     return out
 
 
-@rule("Tempo")
+@rule("Q04", "Tempo")
 def r_time(ctx):
     q = ctx.cfg["qualidade"]
     t = ctx.t
@@ -221,7 +270,7 @@ def _range_for(sig: str, faixas: dict):
     return None
 
 
-@rule("Faixa física")
+@rule("Q06", "Faixa física")
 def r_range(ctx):
     faixas = ctx.cfg["qualidade"]["faixas"]
     out = []
@@ -241,7 +290,7 @@ def r_range(ctx):
     return out
 
 
-@rule("Picos em temperatura")
+@rule("Q07", "Picos em temperatura")
 def r_spike(ctx):
     thr = ctx.cfg["qualidade"]["salto_temperatura_K_s"]
     out = []
@@ -260,7 +309,7 @@ def r_spike(ctx):
     return out
 
 
-@rule("Sensor travado")
+@rule("Q08", "Sensor travado")
 def r_flat(ctx):
     q = ctx.cfg["qualidade"]
     win = q["sensor_travado_min"] * 60
@@ -292,7 +341,7 @@ def r_flat(ctx):
     return out
 
 
-@rule("Temperatura ambiente vs. nome do ensaio")
+@rule("Q09", "Temperatura ambiente vs. nome do ensaio")
 def r_tamb(ctx):
     ta = ctx.e.meta.get("TA")
     need(ctx, "T_amb")
@@ -317,7 +366,7 @@ def _heater_on_segments(ctx):
     return intervals(on, ctx.t, f["duty_janela_s"])
 
 
-@rule("Aquecedor ligado sem resposta")
+@rule("F01", "Aquecedor ligado sem resposta")
 def r_heater_response(ctx):
     need(ctx, "duty_pct", "T_heater_out")
     f = ctx.cfg["fisica"]
@@ -346,7 +395,7 @@ def r_heater_response(ctx):
     return out
 
 
-@rule("Potência do aquecedor vs. duty")
+@rule("F02", "Potência do aquecedor vs. duty")
 def r_heater_ratio(ctx):
     need(ctx, "duty_pct", "flow_lpm")
     el = next((v for k, v in ctx.elements.items() if k in ("heater", "hil_heater")), None)
@@ -377,7 +426,7 @@ def r_heater_ratio(ctx):
                   ["duty_pct", el.T_in, el.T_out, "flow_lpm"], bad[0][0], bad[-1][1])]
 
 
-@rule("ΔT no aquecedor desligado")
+@rule("F03", "ΔT no aquecedor desligado")
 def r_heater_off(ctx):
     need(ctx, "duty_pct", "flow_lpm")
     el = next((v for k, v in ctx.elements.items() if k in ("heater", "hil_heater")), None)
@@ -397,7 +446,7 @@ def r_heater_off(ctx):
                   [el.T_in, el.T_out], segs[0][0], segs[-1][1])]
 
 
-@rule("Bomba ligada sem vazão")
+@rule("F04", "Bomba ligada sem vazão")
 def r_pump(ctx):
     need(ctx, "pump_hz", "flow_lpm")
     f = ctx.cfg["fisica"]
@@ -410,7 +459,7 @@ def r_pump(ctx):
                                  sinais=["pump_hz", "flow_lpm"])
 
 
-@rule("Válvula do chiller aberta sem resfriamento")
+@rule("F05", "Válvula do chiller aberta sem resfriamento")
 def r_valve(ctx):
     need(ctx, "valve_pct", "T_return")
     f = ctx.cfg["fisica"]
@@ -440,7 +489,7 @@ def _loop_sensors(ctx):
     return [s for s in base if ctx.e.has(s)]
 
 
-@rule("Offset entre sensores em repouso")
+@rule("F06", "Offset entre sensores em repouso")
 def r_offset(ctx):
     f = ctx.cfg["fisica"]
     sens = _loop_sensors(ctx)
@@ -477,7 +526,7 @@ def r_offset(ctx):
                   f"Offsets ({tot:.0f} min de repouso): {txt}.", sens, segs[0][0], segs[-1][1])]
 
 
-@rule("Células: sensor fora do padrão")
+@rule("F07", "Células: sensor fora do padrão")
 def r_cells(ctx):
     cells = schema.cell_columns(ctx.df)
     if len(cells) < 5:
@@ -503,7 +552,7 @@ def r_cells(ctx):
     return out
 
 
-@rule("Sentido do calor na cold plate")
+@rule("F09", "Sentido do calor na cold plate")
 def r_cp_sign(ctx):
     need(ctx, "T_cp_in", "T_cp_out", "flow_lpm")
     if ctx.e.meta.get("com_bateria") is False:
@@ -529,7 +578,7 @@ def r_cp_sign(ctx):
     return out
 
 
-@rule("Medidor de vazão sem leitura")
+@rule("Q10", "Medidor de vazão sem leitura")
 def r_flow_dead(ctx):
     need(ctx, "flow_lpm")
     f = ctx.cfg["fisica"]
@@ -541,7 +590,7 @@ def r_flow_dead(ctx):
                   "(desligado ou desconectado): não indica vazão negativa.", ["flow_lpm"])]
 
 
-@rule("Circulação real vs. medidor de vazão")
+@rule("F11", "Circulação real vs. medidor de vazão")
 def r_circulation(ctx):
     """Compara o que o medidor diz com o que as temperaturas da cold plate mostram."""
     need(ctx, "T_cp_in", "T_cp_out")
@@ -597,7 +646,7 @@ def r_circulation(ctx):
     return [Alert("info", "fisica", "F11", "Circulação inconclusiva", evid + ".", sig)]
 
 
-@rule("Erros do Orion durante o ensaio")
+@rule("F10", "Erros do Orion durante o ensaio")
 def r_orion(ctx):
     need(ctx, "orion_errors")
     segs = intervals((ctx.df["orion_errors"] > 0).to_numpy(), ctx.t, 0, join_gap=30)
@@ -607,7 +656,7 @@ def r_orion(ctx):
 
 
 # ================================================================== BALANÇOS
-@rule("Balanços de energia")
+@rule("B01", "Balanços de energia")
 def r_balance(ctx):
     if not ctx.balances:
         raise NotApplicable("nenhum balanço configurado para este tipo de ensaio")
@@ -633,6 +682,7 @@ class Report:
     elements: dict
     balances: dict
     runs: list[RuleRun]
+    perfil: str = ""
 
     @property
     def alerts(self) -> list[Alert]:
@@ -647,20 +697,51 @@ class Report:
         return pd.DataFrame([a.as_dict() for a in self.alerts])
 
 
-def run(e: Ensaio, smooth_s: float = 30.0) -> Report:
-    cfg = config.load("rules")
-    elements = heat.compute_elements(e, smooth_s=smooth_s)
-    balances = heat.compute_balances(e, elements)
-    ctx = Context(e, cfg, elements, balances, config.load("thermal"))
+def make_context(e: Ensaio, prof, smooth_s: float = 30.0) -> Context:
+    thermal = prof.thermal()
+    elements = heat.compute_elements(e, smooth_s=smooth_s, cfg=thermal)
+    balances = heat.compute_balances(e, elements, cfg=thermal)
+    return Context(e, prof.limits(), elements, balances, thermal, dict(prof.data.get("sinais_esperados") or {}))
+
+
+def run_one(ctx: Context, fn, codigo: str, nome: str, nivel: str | None = None) -> RuleRun:
+    try:
+        al = fn(ctx) or []
+        if nivel in NIVEIS:
+            for a in al:
+                a.nivel = nivel
+        return RuleRun(nome, True, al, codigo)
+    except NotApplicable as ex:
+        return RuleRun(nome, False, [], codigo, motivo=str(ex))
+    except Exception as ex:  # noqa: BLE001 - uma regra com defeito não derruba o painel
+        return RuleRun(nome, True, [Alert("aviso", "leitura", "X00", f"Falha na regra '{nome}'", str(ex))], codigo)
+
+
+def run_user_rule(ctx: Context, r: dict, ev=None) -> RuleRun:
+    from . import expr, userrules
+    ev = ev or expr.Evaluator(ctx.e, ctx.elements, ctx.cfg_thermal)
+    run = run_one(ctx, lambda c: userrules.run_rule(r, c, ev), str(r.get("id", "U")), str(r.get("nome", "")))
+    run.origem = "usuario"
+    return run
+
+
+def run(e: Ensaio, smooth_s: float = 30.0, perfil=None) -> Report:
+    """Roda as regras do perfil (objeto Profile, nome, ou None = automático)."""
+    from . import expr, profiles
+    prof = perfil if isinstance(perfil, profiles.Profile) else profiles.select(e.name, e.family, perfil)
+    ctx = make_context(e, prof, smooth_s)
     runs = []
-    for nome, fn in _RULES:
-        try:
-            runs.append(RuleRun(nome, True, fn(ctx) or []))
-        except NotApplicable:
-            runs.append(RuleRun(nome, False, []))
-        except Exception as ex:  # noqa: BLE001 - uma regra com defeito não derruba o painel
-            runs.append(RuleRun(nome, True, [Alert("aviso", "leitura", "X00", f"Falha na regra '{nome}'", str(ex))]))
-    return Report(e, elements, balances, runs)
+    for codigo, nome, fn in _RULES:
+        st = prof.builtin_setting(codigo)
+        if st.get("ativa", True) is False:
+            continue
+        runs.append(run_one(ctx, fn, codigo, nome, st.get("nivel")))
+    ev = expr.Evaluator(e, ctx.elements, ctx.cfg_thermal)
+    for r in prof.regras:
+        if not isinstance(r, dict) or r.get("ativa", True) is False:
+            continue
+        runs.append(run_user_rule(ctx, r, ev))
+    return Report(e, ctx.elements, ctx.balances, runs, prof.nome)
 
 
 def summary(rep: Report) -> dict:
@@ -670,7 +751,7 @@ def summary(rep: Report) -> dict:
         "ensaio": e.name, "tipo": e.family, "pasta": str(e.ref.folder),
         "inicio": e.t0.isoformat(sep=" ", timespec="seconds") if e.t0 else "",
         "duracao_min": round(e.duration_s / 60, 1), "passo_s": round(e.dt_s, 3), "amostras": len(df),
-        "erros": rep.count("erro"), "avisos": rep.count("aviso"),
+        "erros": rep.count("erro"), "avisos": rep.count("aviso"), "perfil": rep.perfil,
     }
     s.update({f"nome_{k}": v for k, v in e.meta.items() if k not in ("serie", "numero")})
     for sig in ("duty_pct", "valve_pct", "flow_lpm", "flow_tank_lpm", "pump_hz", "T_amb", "I_bat"):

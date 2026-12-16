@@ -39,6 +39,13 @@ Não é preciso ter Python instalado.
    - **Resumo**: características do ensaio, energias, regras avaliadas,
      arquivos usados e mapeamento de colunas.
    - **Explorar sinais**: escolha livre de qualquer sinal.
+   - **Verificações**: perfis de verificação (ver abaixo): ligar/desligar
+     regras, mudar limites e nível, criar regras novas sem programar e
+     testá-las no ensaio aberto.
+   - **Mapeamento**: como cada coluna original virou um sinal; dá para mudar
+     o sinal, ignorar a coluna, corrigir escala/offset e criar sinais novos.
+   - **Ajuda**: versão, como o app funciona, formatos lidos, o que cada
+     configuração faz e as regras do perfil ativo.
 4. **Verificar todos** roda as regras em todos os ensaios da pasta e pinta a
    lista (vermelho = erro, laranja = aviso, verde = ok).
 5. **Relatório HTML** salva um relatório interativo do ensaio aberto, que abre
@@ -49,14 +56,64 @@ Linha de comando (útil para processar muitos ensaios):
 
 ```
 PainelEnsaios relatorio "<pasta>" -o relatorios [--filtro a03] [--sem-orion]
+              [--perfil "Nome do perfil" | --perfil meu_perfil.yaml] [--config <pasta>]
 ```
+
+## Perfis de verificação
+
+Um **perfil** (arquivo `.yaml`) diz quais regras rodam, com que limites e
+nível, e para quais ensaios vale (padrão de nome, ex. `a03*`, e tipo:
+`labview`, `legacy`, `logger`, `hil`). No modo **Automático** cada ensaio usa o
+perfil de maior prioridade que serve para ele. O perfil *Padrão* vem com o
+app; para mudá-lo use **Duplicar** (ou salve: o app grava uma cópia com o mesmo
+nome na pasta de configuração; **Excluir** a cópia volta ao original).
+
+Regras que dá para criar no app, sem programar:
+
+| Tipo | Exemplo |
+|---|---|
+| Faixa | `T_heater_out` deve ficar abaixo de 70 °C por mais de 10 s |
+| Condição | quando `duty_pct > 10 e flow_lpm > 0.3`, exigir `T_heater_out > T_return` |
+| Causa → efeito | se `duty_pct > 50` por 60 s, `T_heater_out` deve subir 1 K em 300 s |
+| Nome do ensaio | mediana de `flow_lpm` deve bater com o `CF` do nome (±1) |
+
+Expressões aceitam sinais, números, `+ - * / **`, comparações, `e`/`ou`/`não`
+e as funções `abs`, `media_movel(x, s)`, `derivada(x, s)`, `atraso(x, s)`,
+`variacao(x, s)`, `entre(x, a, b)`, `maximo`, `minimo`, `media`, `mediana`,
+`desvio`. Variáveis extras: `T_cell_max/min/mean`, `Q_<elemento>` (W),
+`P_aquecedor_esperada`, `t`, `t_min` e os valores do nome (`TA`, `CF`…).
+O perfil *Padrão* traz quatro exemplos desligados (U01–U04).
+
+## Mapeamento de colunas
+
+O reconhecimento automático usa os aliases de `signals.yaml`. Na aba
+**Mapeamento** as mudanças vão para `mapeamento.yaml` (pasta de configuração),
+que tem prioridade sobre os aliases:
+
+```yaml
+sinais:            # sinais novos
+  p_tanque_bar: {label: Pressão no tanque, unit: bar, group: tanque}
+colunas:
+  - {coluna: CAUDAL_VOLUM, sinal: flow_lpm, escopo: "a01*", offset: 5.0}
+  - {coluna: T4, ignorar: true}
+```
+
+`valor = bruto × escala + offset`; `escopo` é um padrão do nome do ensaio
+(`*` = todos). Perfis e mapeamento podem ser exportados e importados.
+
+## Pasta de configuração
+
+**Configuração → Pasta de configuração…** escolhe onde o app grava perfis
+(`perfis/*.yaml`) e o mapeamento. Uma pasta no OneDrive deixa a mesma
+configuração nos dois computadores. Padrão: `~/.painel_ensaios/`.
 
 ## Configuração (sem mexer no código)
 
 Os arquivos ficam em `src/painel_ensaios/config/`. Para mudar algo sem
 recompilar, copie o arquivo para uma pasta `painel_config/` ao lado do
-executável (ou para `~/.painel_ensaios/`) e edite só as chaves que quiser:
-elas sobrepõem as originais.
+executável, para `~/.painel_ensaios/` ou para a pasta de configuração escolhida
+no app, e edite só as chaves que quiser: elas sobrepõem as originais. Limites
+e regras também podem ir num perfil (aba Verificações).
 
 | Arquivo | O que controla |
 |---|---|

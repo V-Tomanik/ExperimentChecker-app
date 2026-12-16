@@ -2,6 +2,7 @@
 
     painel-ensaios                       abre o app
     painel-ensaios relatorio PASTA -o SAIDA [--sem-orion] [--filtro a03]
+                         [--perfil NOME|ARQUIVO.yaml] [--config PASTA]
 """
 from __future__ import annotations
 
@@ -15,9 +16,27 @@ import pandas as pd
 
 
 def cmd_relatorio(args) -> int:
-    from . import checks, model, report
+    from . import checks, config, model, profiles, report
 
     warnings.filterwarnings("ignore")
+    if args.config:
+        config.set_user_dir(Path(args.config))
+    perfil = None
+    if args.perfil:
+        pf = Path(args.perfil)
+        if pf.suffix.lower() in (".yaml", ".yml") and pf.is_file():
+            data = config.read_yaml(pf)
+            errs = profiles.validate(data)
+            if errs:
+                print("Perfil com problemas:\n- " + "\n- ".join(errs))
+                return 2
+            perfil = profiles.Profile(data, pf)
+        elif profiles.get(args.perfil) is not None:
+            perfil = args.perfil
+        else:
+            print(f"Perfil não encontrado: {args.perfil}. Disponíveis: "
+                  + ", ".join(p.nome for p in profiles.list_profiles()))
+            return 2
     out = Path(args.saida)
     out.mkdir(parents=True, exist_ok=True)
     refs = model.discover(Path(args.pasta))
@@ -29,7 +48,7 @@ def cmd_relatorio(args) -> int:
         print(f"[{i}/{len(refs)}] {ref.name} ... ", end="", flush=True)
         try:
             e = model.load(ref, with_orion=not args.sem_orion)
-            rep = checks.run(e, smooth_s=args.media_s)
+            rep = checks.run(e, smooth_s=args.media_s, perfil=perfil)
             report.save_html(rep, out / f"{_safe(ref.name)}.html", smooth_s=args.media_s)
             resumo.append(checks.summary(rep))
             for a in rep.alerts:
@@ -71,6 +90,8 @@ def main(argv=None) -> int:
     r.add_argument("--filtro", help="expressão regular sobre o nome do ensaio")
     r.add_argument("--sem-orion", action="store_true", help="não lê os logs do Orion (mais rápido)")
     r.add_argument("--media-s", type=float, default=30.0, help="média móvel das trocas de calor [s]")
+    r.add_argument("--perfil", help="nome de um perfil ou arquivo .yaml (padrão: escolha automática)")
+    r.add_argument("--config", help="pasta de configuração (perfis/ e mapeamento.yaml)")
     sub.add_parser("app", help="abre o app (padrão)")
     args = p.parse_args(argv)
     if args.cmd == "relatorio":

@@ -12,7 +12,10 @@ import pandas as pd
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .. import __version__, checks, config, model, panels, report, schema
+from .. import __version__, checks, config, model, panels, profiles, report, schema
+from .ajuda import help_html
+from .mapeamento import MapeamentoTab
+from .verificacoes import VerificacoesTab
 
 warnings.filterwarnings("ignore")
 pg.setConfigOptions(antialias=False, background="w", foreground="k")
@@ -28,9 +31,9 @@ class Worker(QtCore.QObject):
     progress = QtCore.Signal(str)
     finished = QtCore.Signal()
 
-    def __init__(self, refs, with_orion, smooth_s):
+    def __init__(self, refs, with_orion, smooth_s, perfil=None):
         super().__init__()
-        self.refs, self.with_orion, self.smooth_s = refs, with_orion, smooth_s
+        self.refs, self.with_orion, self.smooth_s, self.perfil = refs, with_orion, smooth_s, perfil
         self._stop = False
 
     def stop(self):
@@ -44,7 +47,7 @@ class Worker(QtCore.QObject):
             try:
                 self.progress.emit(f"[{i}/{len(self.refs)}] {ref.name}")
                 e = model.load(ref, with_orion=self.with_orion, progress=lambda m: self.progress.emit(m))
-                rep = checks.run(e, smooth_s=self.smooth_s)
+                rep = checks.run(e, smooth_s=self.smooth_s, perfil=self.perfil)
                 self.done.emit(ref, rep)
             except Exception as ex:  # noqa: BLE001
                 ex.tb = traceback.format_exc()
@@ -233,6 +236,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reports: dict[str, object] = {}
         self.current = None
         self._thread = None
+        self._show_on_done = None
+        cfg_dir = self.settings.value("pasta_config")
+        if cfg_dir and Path(cfg_dir).is_dir():
+            config.set_user_dir(Path(cfg_dir))
         self._build_ui()
         last = self.settings.value("ultima_pasta")
         if last and Path(last).is_dir():
@@ -256,6 +263,27 @@ class MainWindow(QtWidgets.QMainWindow):
         self.spin_smooth = QtWidgets.QSpinBox(minimum=0, maximum=600, value=30, singleStep=10)
         tb.addWidget(self.spin_smooth)
         self.spin_smooth.editingFinished.connect(self.recompute_current)
+        tb.addWidget(QtWidgets.QLabel("  Perfil: "))
+        self.cmb_perfil = QtWidgets.QComboBox()
+        self.cmb_perfil.setMinimumWidth(160)
+        self.cmb_perfil.setToolTip("Automático: cada ensaio usa o perfil de maior prioridade que serve para ele")
+        self.cmb_perfil.activated.connect(lambda _: self.rerun_checks())
+        tb.addWidget(self.cmb_perfil)
+        self._fill_profile_combo()
+
+        mb = self.menuBar()
+        m = mb.addMenu("Arquivo")
+        m.addAction("Abrir pasta de ensaios…", self.choose_folder)
+        m.addAction("Relatório HTML do ensaio aberto…", self.export_html)
+        m.addAction("Resumo Excel…", self.export_excel)
+        m.addSeparator()
+        m.addAction("Sair", self.close)
+        m = mb.addMenu("Configuração")
+        m.addAction("Pasta de configuração…", self.choose_config_dir)
+        m.addAction("Abrir a pasta de configuração", self.open_config_dir)
+        m.addAction("Recarregar configuração", self.reload_config)
+        m = mb.addMenu("Ajuda")
+        m.addAction("Como usar", lambda: self.tabs.setCurrentWidget(self.help))
 
         split = QtWidgets.QSplitter()
         left = QtWidgets.QWidget()
@@ -299,6 +327,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.addTab(self.alert_table, "Alertas")
         self.tabs.addTab(self.summary, "Resumo")
         self.tabs.addTab(self.explorer, "Explorar sinais")
+        self.verif = VerificacoesTab()
+        self.verif.profiles_changed.connect(self._on_profiles_changed)
+        self.mapa = MapeamentoTab()
+        self.mapa.mapping_changed.connect(self._on_mapping_changed)
+        self.help = QtWidgets.QTextBrowser()
+        self.help.setOpenExternalLinks(True)
+        self.tabs.addTab(self.verif, "Verificações")
+        self.tabs.addTab(self.mapa, "Mapeamento")
+        self.tabs.addTab(self.help, "Ajuda")
+        self.tabs.currentChanged.connect(self._on_tab)
         split.addWidget(self.tabs)
         split.setSizes([470, 1030])
         self.setCentralWidget(split)
@@ -355,7 +393,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._show_on_done = refs[0].key if show else None
         self._thread = QtCore.QThread(self)
-        self._worker = Worker(refs, self.chk_orion.isChecked(), float(self.spin_smooth.value()))
+        self._worker = Worker(refs, self.chk_orion.isChecked(), float(self.spin_smooth.value()), self.perfil_escolhido())
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(lambda m: self.status.showMessage(m))
@@ -407,15 +445,97 @@ class MainWindow(QtWidgets.QMainWindow):
         self._fill_alerts(rep)
         self.summary.setHtml(self._summary_html(rep))
         self.explorer.set_report(rep)
+        self.verif.set_ensaio(rep.ensaio, float(self.spin_smooth.value()))
+        self.mapa.set_ensaio(rep.ensaio)
+        if self.tabs.currentWidget() is self.help:
+            self._refresh_help()
         e = rep.ensaio
         self.status.showMessage(f"{e.name}: {len(e.df)} amostras, lido em {e.load_seconds:.1f} s", 8000)
 
     def recompute_current(self):
         if self.current is None:
             return
-        rep = checks.run(self.current.ensaio, smooth_s=float(self.spin_smooth.value()))
+        rep = checks.run(self.current.ensaio, smooth_s=float(self.spin_smooth.value()), perfil=self.perfil_escolhido())
         self.reports[rep.ensaio.ref.key] = rep
         self.show_report(rep)
+
+    # --- perfis, mapeamento e configuração
+    def perfil_escolhido(self):
+        nome = self.cmb_perfil.currentData() if hasattr(self, "cmb_perfil") else None
+        return None if not nome or nome == profiles.AUTO else nome
+
+    def _fill_profile_combo(self, keep=None):
+        keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", profiles.AUTO)
+        self.cmb_perfil.clear()
+        self.cmb_perfil.addItem(profiles.AUTO, profiles.AUTO)
+        for p in profiles.list_profiles():
+            if not p.erros:
+                self.cmb_perfil.addItem(p.nome, p.nome)
+        i = self.cmb_perfil.findData(keep)
+        self.cmb_perfil.setCurrentIndex(max(0, i))
+
+    def rerun_checks(self):
+        """Roda de novo as regras nos ensaios já lidos (sem ler os arquivos)."""
+        self.settings.setValue("perfil", self.cmb_perfil.currentData())
+        smooth, perfil = float(self.spin_smooth.value()), self.perfil_escolhido()
+        cur = self.current.ensaio.ref.key if self.current is not None else None
+        for key, old in list(self.reports.items()):
+            if isinstance(old, Exception):
+                continue
+            rep = checks.run(old.ensaio, smooth_s=smooth, perfil=perfil)
+            self._show_on_done = cur
+            self._on_done(old.ensaio.ref, rep)
+        self._show_on_done = None
+        self.status.showMessage("Verificações refeitas com o perfil escolhido.", 6000)
+
+    def _on_profiles_changed(self, nome):
+        self._fill_profile_combo()
+        self.rerun_checks()
+
+    def _on_mapping_changed(self):
+        """O mapeamento muda a leitura: descarta o que foi lido e relê o ensaio aberto."""
+        cur = self.current.ensaio.ref if self.current is not None else None
+        self.reports.clear()
+        for r in range(self.table.rowCount()):
+            for c in range(1, len(self.COLS)):
+                self.table.item(r, c).setText("")
+                self.table.item(r, c).setBackground(QtGui.QColor("white"))
+            self.table.item(r, 0).setBackground(QtGui.QColor("white"))
+        if cur is not None:
+            self._run([cur], show=True)
+
+    def _on_tab(self, _i):
+        if self.tabs.currentWidget() is self.help:
+            self._refresh_help()
+
+    def _refresh_help(self):
+        e = self.current.ensaio if self.current is not None else None
+        prof = profiles.select(e.name, e.family, self.perfil_escolhido()) if e is not None else (
+            profiles.get(self.perfil_escolhido()) if self.perfil_escolhido() else profiles.default())
+        pos = self.help.verticalScrollBar().value()
+        self.help.setHtml(help_html(prof, e))
+        self.help.verticalScrollBar().setValue(pos)
+
+    def choose_config_dir(self):
+        d = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Pasta de configuração (perfis e mapeamento)", str(config.user_dir()))
+        if not d:
+            return
+        self.settings.setValue("pasta_config", d)
+        config.set_user_dir(Path(d))
+        self.reload_config()
+        self.status.showMessage(f"Pasta de configuração: {d}", 8000)
+
+    def open_config_dir(self):
+        d = config.user_dir(create=True)
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(d)))
+
+    def reload_config(self):
+        config.reload()
+        self._fill_profile_combo()
+        self.verif.reload_profiles()
+        self.mapa.refresh_saved()
+        self._on_mapping_changed()
 
     def _fill_alerts(self, rep):
         al = rep.alerts
@@ -447,13 +567,14 @@ class MainWindow(QtWidgets.QMainWindow):
             f"<td>{html.escape(schema.signal_info(el.T_in).label)} → {html.escape(schema.signal_info(el.T_out).label)}</td>"
             f"<td>{el.energy_kJ(e.df['t_s']):.0f}</td><td>{np.nanmean(el.Q):.0f}</td></tr>"
             for el in rep.elements.values())
-        runs = "".join(f"<li>{html.escape(r.nome)}: {'avaliada' if r.avaliada else '<i>não avaliada (faltam sinais)</i>'}"
+        runs = "".join(f"<li>{r.codigo} {html.escape(r.nome)}: {'avaliada' if r.avaliada else '<i>não avaliada (' + html.escape(r.motivo or 'faltam sinais') + ')</i>'}"
                        f"{f' — {len(r.alertas)} alerta(s)' if r.alertas else ''}</li>" for r in rep.runs)
         files = "".join(f"<li><b>{k}</b>: {html.escape(str(v))}</li>" for k, v in e.sources.items())
         mp = "".join(f"<tr><td>{k}</td><td>{html.escape(schema.signal_info(k).label)}</td><td>{html.escape(str(v))}</td>"
                      f"<td>{'a confirmar' if schema.signal_info(k).confirmar else ''}</td></tr>"
                      for k, v in sorted(e.mapping.items()))
         return f"""<h2>{html.escape(e.name)}</h2>
+        <p>Perfil de verificação: <b>{html.escape(rep.perfil)}</b></p>
         <h3>Características</h3><table border=1 cellspacing=0 cellpadding=3>{rows}</table>
         <h3>Trocas de calor (calor ganho pelo fluido)</h3>
         <table border=1 cellspacing=0 cellpadding=3><tr><th>Elemento</th><th>Sensores</th><th>Energia [kJ]</th><th>Q médio [W]</th></tr>{energ}</table>
@@ -491,6 +612,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status.showMessage(f"Resumo salvo em {f}", 8000)
 
     def closeEvent(self, ev):
+        if self.verif.dirty:
+            r = QtWidgets.QMessageBox.question(
+                self, "Perfil não salvo", f"O perfil '{self.verif.prof.nome}' tem mudanças não salvas. Sair assim mesmo?")
+            if r != QtWidgets.QMessageBox.Yes:
+                ev.ignore()
+                return
         if self._thread is not None:
             self._worker.stop()
             self._thread.quit()

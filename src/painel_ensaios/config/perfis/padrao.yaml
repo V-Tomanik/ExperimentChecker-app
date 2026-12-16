@@ -1,0 +1,63 @@
+# Perfil de verificação "Padrão" (vem com o app; não é alterado por ele).
+# Para mudar algo, use a aba Verificações > "Duplicar" e edite a cópia, ou
+# copie este arquivo para <pasta de configuração>/perfis/ com outro nome.
+nome: Padrão
+descricao: Rig bateria/coolant (DETEBAT, Pump Tests, HIL). Todas as regras do programa.
+aplica_a:
+  ensaios: ["*"]
+  tipos: []
+prioridade: 0
+
+# Limites: sobrepõem config/rules.yaml. Deixe vazio para usar os valores de lá.
+limites: {}
+
+# Regra Q01: sinais que cada tipo de ensaio deve ter.
+sinais_esperados:
+  labview: [duty_pct, valve_pct, flow_lpm, T_heater_out, T_return, T_cp_in, T_cp_out]
+  legacy: [duty_pct, valve_pct, flow_lpm]
+  logger: [flow_lpm, T_cp_in, T_cp_out]
+  hil: [duty_pct, flow_lpm, flow_tank_lpm, T_heater_out, T_cp_in, T_cp_out, T_tank_in, T_tank_out]
+
+# Regras do programa: ativa (true/false) e nível ("erro", "aviso", "info"; vazio = o do programa).
+embutidas: {}
+
+# Regras criadas sem programação. Estes exemplos vêm desligados (ativa: false).
+regras:
+  - id: U01
+    nome: Saída do aquecedor acima de 70 °C
+    tipo: faixa
+    ativa: false
+    nivel: erro
+    valor: T_heater_out
+    max: 70
+    duracao_s: 10
+    mensagem: Limite de segurança do laço.
+  - id: U02
+    nome: Duty alto deve aquecer o laço
+    tipo: causa_efeito
+    ativa: false
+    nivel: aviso
+    causa: duty_pct > 50 e flow_lpm > 0.3
+    causa_duracao_s: 60
+    efeito: T_heater_out
+    sentido: sobe
+    minimo: 1.0
+    dentro_de_s: 300
+  - id: U03
+    nome: Vazão medida vs. CF do nome
+    tipo: nome_ensaio
+    ativa: false
+    nivel: aviso
+    parametro: CF
+    valor: flow_lpm
+    estatistica: mediana
+    quando: flow_lpm > 0.3
+    tolerancia: 1.0
+  - id: U04
+    nome: Saída da cold plate mais quente que a entrada durante a descarga
+    tipo: condicao
+    ativa: false
+    nivel: info
+    quando: abs(I_bat) > 5 e flow_lpm > 0.3
+    exigir: T_cp_out >= T_cp_in - 0.2
+    duracao_s: 300

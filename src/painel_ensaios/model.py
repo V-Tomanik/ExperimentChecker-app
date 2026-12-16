@@ -136,6 +136,8 @@ class Ensaio:
     orion_errors: list = field(default_factory=list)
     syncs: dict = field(default_factory=dict)
     load_seconds: float = 0.0
+    columns: list = field(default_factory=list)              # tratamento de cada coluna original (por fonte)
+    with_orion: bool = True
 
     @property
     def name(self) -> str:
@@ -192,7 +194,7 @@ def _pick(cands: list[tuple[Path, str]], order: list[str]) -> tuple[Path, str] |
 
 def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
     t_start = time.time()
-    e = Ensaio(ref=ref, meta=parse_name(ref.name))
+    e = Ensaio(ref=ref, meta=parse_name(ref.name), with_orion=with_orion)
     say = progress or (lambda msg: None)
     groups = _classify(ref.files)
 
@@ -213,8 +215,9 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
     raw = readers.read_mat(path) if kind == "mat" else readers.READERS[kind](path)
     e.notes += raw.notes
     e.t0 = raw.t0
-    c = schema.canonicalize(raw.df)
+    c = schema.canonicalize(raw.df, ref.name)
     e.df, e.mapping, e.unmapped, e.sentinels = c.df, c.mapping, c.unmapped, c.sentinels
+    e.columns += [dict(fonte=path.name, **r) for r in c.columns]
     e.sources["principal"] = path
     if e.t0 is None and raw.kind in ("labview", "legacy"):
         # o LabVIEW não grava a data: estima o início pela hora de modificação do
@@ -240,7 +243,8 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
     if legacy_aux is not None:
         try:
             lraw = readers.read_legacy(legacy_aux[0])
-            lc = schema.canonicalize(lraw.df)
+            lc = schema.canonicalize(lraw.df, ref.name)
+            e.columns += [dict(fonte=legacy_aux[0].name, **r) for r in lc.columns]
             lt0 = mtime_start(legacy_aux[0], float(lc.df["t_s"].iloc[-1]))
             _merge_aux(e, lc.df, lt0, "labview antigo", ["duty_pct", "valve_pct"],
                        ref_sig="flow_lpm", aux_sig="flow_lpm", aux_estimated=True)
@@ -263,7 +267,8 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
         try:
             say(f"Lendo {orion[0].name}")
             oraw = readers.read_mat(orion[0]) if orion[1] == "mat" else readers.read_orion(orion[0])
-            oc = schema.canonicalize(oraw.df)
+            oc = schema.canonicalize(oraw.df, ref.name)
+            e.columns += [dict(fonte=orion[0].name, **r) for r in oc.columns]
             _merge_aux(e, oc.df, oraw.t0, "orion", ["I_bat", "soc_pct", "V_pack_orion", "orion_errors"],
                        ref_sig="V_mod", aux_sig="V_pack_orion")
             e.sources["orion"] = orion[0]
@@ -282,7 +287,8 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
                 t0_src = day + timedelta(seconds=float(sdf["tod_s"].iloc[0]))
                 if t0_src < e.t0 - timedelta(hours=12):
                     t0_src += timedelta(days=1)
-            sc = schema.canonicalize(sdf.drop(columns=["tod_s", "source_mode"], errors="ignore"))
+            sc = schema.canonicalize(sdf.drop(columns=["tod_s", "source_mode"], errors="ignore"), ref.name)
+            e.columns += [dict(fonte=src[0].name, **r) for r in sc.columns]
             _merge_aux(e, sc.df, t0_src, "fonte", ["V_source", "I_source", "P_source"],
                        ref_sig="V_mod", aux_sig="V_source")
             e.sources["fonte"] = src[0]

@@ -121,7 +121,7 @@ def html_report(rep: Report, smooth_s: float = 30.0) -> str:
     return f"""<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
 <title>{html.escape(e.name)} — painel de ensaios</title><style>{CSS}</style></head><body>
 <h1>{html.escape(e.name)}</h1>
-<p class="sub">Tipo: {e.family} · Início: {s['inicio'] or 'desconhecido'} · Gerado em {datetime.now():%Y-%m-%d %H:%M} · painel v{__version__}</p>
+<p class="sub">Tipo: {e.family} · Início: {s['inicio'] or 'desconhecido'} · Gerado em {datetime.now():%Y-%m-%d %H:%M} ·  painel v{__version__} · perfil {html.escape(rep.perfil)}</p>
 {kpis}
 <h2>Alertas</h2>{_table(alerts)}
 <h2>Gráficos</h2><p class="sub">Faixas vermelhas/laranja marcam trechos com erro/aviso. Sinais com "(?)" têm mapeamento a confirmar.</p>

@@ -118,3 +118,16 @@ def tmp_tests(tmp_path):
     write_labview(bad / "labview.csv", simulate(heater_ok=False, seed=1))
     write_labview(swap / "labview.csv", simulate(swap_cp=True, seed=2))
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path):
+    """Cada teste usa uma pasta de configuração vazia (não lê ~/.painel_ensaios)."""
+    from painel_ensaios import config
+    d = tmp_path / "cfg_usuario"
+    old_default = config.DEFAULT_USER_DIR
+    config.DEFAULT_USER_DIR = d
+    config.set_user_dir(d)
+    yield d
+    config.DEFAULT_USER_DIR = old_default
+    config.set_user_dir(None)

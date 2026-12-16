@@ -4,7 +4,7 @@ import os
 import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
-datas = collect_data_files("painel_ensaios", includes=["config/*.yaml"])
+datas = collect_data_files("painel_ensaios", includes=["config/*.yaml", "config/perfis/*.yaml"])
 datas += collect_data_files("plotly")
 datas += collect_data_files("tzdata")
 hidden = collect_submodules("plotly.graph_objs") + collect_submodules("plotly.validators") + \
