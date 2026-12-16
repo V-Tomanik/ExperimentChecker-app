@@ -18,6 +18,7 @@ class SyncResult:
     method: str            # "relogio" | "relogio+correlacao" | "correlacao" | "nenhum"
     peak_ratio: float = float("nan")   # pico escolhido / segundo melhor pico (>1,5 = inequívoco)
     sinal: str = ""                    # sinal usado na correlação
+    texto: str = ""                    # descrição pronta (dataset unificado)
 
     @property
     def reliable(self) -> bool:
@@ -26,6 +27,8 @@ class SyncResult:
         return self.method.startswith("relogio") or (self.method == "correlacao" and self.peak_ratio >= thr)
 
     def describe(self) -> str:
+        if self.texto:
+            return self.texto
         if self.method == "nenhum":
             return "não alinhada"
         if self.method == "relogio":

@@ -178,6 +178,8 @@ def summary(rep: Report) -> dict:
     df = e.df
     s = {
         "ensaio": e.name, "pasta": str(e.ref.folder),
+        "descricao": str((e.receita or {}).get("descricao") or ""),
+        "importado": "sim" if e.dataset_unificado is not None else "não",
         "fontes": ", ".join(e.fontes),
         "inicio": e.t0.isoformat(sep=" ", timespec="seconds") if e.t0 else "",
         "duracao_min": round(e.duration_s / 60, 1), "passo_s": round(e.dt_s, 3), "amostras": len(df),

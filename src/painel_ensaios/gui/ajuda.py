@@ -73,8 +73,11 @@ expressões · 6. Arquivos lidos · 7. Onde ficam as configurações · 8. Probl
 <ol>
 <li><b>Ensaios › 📂 Abrir pasta</b>: escolha a pasta, se <b>cada pasta com dados é um ensaio</b> (ex. DETEBAT,
 Pump Tests) ou se cada arquivo é um ensaio (ex. HIL_v2), e o <b>perfil de verificação</b>.</li>
-<li>Clique num ensaio: ele é lido e verificado. Veja <b>Gráficos</b> e <b>Alertas</b> (duplo clique num alerta leva ao
-trecho).</li>
+<li>Clique num ensaio. Na aba <b>📥 Importação</b> confira o alinhamento das fontes no gráfico, corte o início e o
+fim, escreva a descrição e as observações e clique <b>💾 Gerar dataset unificado</b> (ou use <b>📥 Importar todos</b>).
+</li>
+<li>Na aba <b>✅ Validação</b> o ensaio é verificado (de preferência sobre o dataset unificado). Veja <b>Gráficos</b> e
+<b>Alertas</b> (duplo clique num alerta leva ao trecho).</li>
 <li><b>🔍 Verificar todos</b> pinta a lista (vermelho = erro, laranja = aviso, verde = ok); <b>📊 Resumo Excel</b>
 junta tudo.</li>
 <li>Coluna que aparece com o nome original (aviso L04): acrescente-a aos aliases de um sinal em
@@ -86,6 +89,8 @@ configuração…</b> para uma pasta no OneDrive.</li>
 </ol>
 
 <h2>2. Como funciona</h2>
+<p>São duas etapas separadas: a <b>importação</b> junta os arquivos num dataset unificado e a <b>validação</b>
+verifica esse dataset.</p>
 <ol>
 <li><b>Leitura</b> (<code>leitura.yaml</code>): cada arquivo é ligado a uma <b>fonte de dados</b> pelo nome e lido
 como uma tabela no tempo.</li>
@@ -93,7 +98,12 @@ como uma tabela no tempo.</li>
 (ex. <code>CAUDAL_VOLUM</code> → <code>flow_lpm</code>). Os aliases são uma ordem de preferência. Coluna sem alias
 fica com o nome original.</li>
 <li><b>Sincronização</b>: as fontes são alinhadas com a principal pela variação de um sinal comum (padrão
-<code>V_mod</code>, a tensão da bateria) e unidas num <b>dataset único</b>.</li>
+<code>V_mod</code>, a tensão da bateria). Na <b>importação</b> você confere, ajusta à mão, corta e grava o
+<b>dataset unificado</b> na pasta do ensaio: <code>&lt;ensaio&gt;_unifiedDataset.csv</code> (lido pela validação),
+<code>.mat</code> (MATLAB: <code>S = load(...); T = struct2table(S.unifiedDataset)</code>) e <code>.yaml</code>
+(receita: alinhamentos, cortes, passo, descrição e observações; reimportar reaproveita). As colunas guardam os
+nomes originais dos arquivos; coluna repetida em duas fontes ganha <code>_&lt;fonte&gt;</code> no fim.
+Sem dataset unificado, a validação lê e sincroniza os arquivos na hora (nota L01).</li>
 <li><b>Verificações</b> (perfil escolhido): as regras rodam sobre os sinais e geram alertas.
 <b>Nenhuma regra está escrita no programa</b>: todas estão no arquivo do perfil.</li>
 </ol>
@@ -105,6 +115,8 @@ fica com o nome original.</li>
 <table border=1 cellspacing=0 cellpadding=4>
 <tr><td><b>📂 Abrir pasta</b></td><td>Lista os ensaios da pasta (e subpastas); os dados só são lidos quando você
 clica. Aqui você escolhe como agrupar os arquivos e o perfil.</td></tr>
+<tr><td><b>📥 Importar todos</b></td><td>Gera o dataset unificado de todos os ensaios da lista (só os não
+importados, ou todos usando a receita salva de cada um).</td></tr>
 <tr><td><b>🔍 Verificar todos</b></td><td>Lê e verifica todos (arquivos só na nuvem do OneDrive são baixados).</td></tr>
 <tr><td><b>💾 Relatório HTML</b></td><td>Gráficos e alertas do ensaio aberto num HTML interativo.</td></tr>
 <tr><td><b>📊 Resumo Excel</b></td><td>Uma linha por ensaio verificado e uma aba com todos os alertas.</td></tr>
@@ -112,7 +124,11 @@ clica. Aqui você escolhe como agrupar os arquivos e o perfil.</td></tr>
 <tr><td><b>Perfil</b></td><td>Perfil de verificação usado em todos os ensaios da lista. Mudar refaz as verificações
 sem reler os arquivos.</td></tr>
 </table>
-<p>Abas: <b>Gráficos</b> (definidos em <code>graficos.yaml</code>), <b>Alertas</b>, <b>Resumo</b> (características,
+<p><b>📥 Importação</b>: descrição e observações do ensaio; tabela das fontes (usar ou não, alinhamento
+automático, ajuste manual em segundos, como foi alinhada); gráfico do sinal de conferência de todas as fontes já
+deslocadas, com a faixa cinza do corte (arraste as bordas); passo da reamostragem; <b>💾 Gerar dataset
+unificado</b>. A coluna <b>Importado</b> da lista mostra ✓ quando o ensaio tem dataset.</p>
+<p><b>✅ Validação</b>, abas: <b>Gráficos</b> (definidos em <code>graficos.yaml</code>), <b>Alertas</b>, <b>Resumo</b> (características,
 fontes de dados e como cada uma foi alinhada, regras avaliadas e por que algumas não foram, colunas e sinais) e
 <b>Explorar sinais</b> (inclui as colunas sem alias, com o nome original).</p>
 

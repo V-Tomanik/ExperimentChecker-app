@@ -1,6 +1,7 @@
 """Linha de comando.
 
     painel-ensaios                       abre o app
+    painel-ensaios importar PASTA [--arquivos] [--sem-orion] [--filtro a03] [--refazer] [--config PASTA]
     painel-ensaios relatorio PASTA -o SAIDA [--arquivos] [--sem-orion] [--filtro a03]
                          [--perfil NOME|ARQUIVO.yaml] [--config PASTA]
 """
@@ -69,6 +70,30 @@ def cmd_relatorio(args) -> int:
     return 0
 
 
+def cmd_importar(args) -> int:
+    from . import config, ingest, model
+
+    warnings.filterwarnings("ignore")
+    if args.config:
+        config.set_user_dir(Path(args.config))
+    refs = model.discover(Path(args.pasta), por_pasta=not args.arquivos)
+    if args.filtro:
+        refs = [r for r in refs if re.search(args.filtro, r.name, re.I)]
+    if not args.refazer:
+        refs = [r for r in refs if not ingest.existe(r)]
+    print(f"{len(refs)} ensaio(s) para importar em {args.pasta}")
+    falhas = 0
+    for i, ref in enumerate(refs, 1):
+        print(f"[{i}/{len(refs)}] {ref.name} ... ", end="", flush=True)
+        try:
+            p = ingest.importar(ref, with_orion=not args.sem_orion)
+            print(p["csv"].name)
+        except Exception as ex:  # noqa: BLE001
+            falhas += 1
+            print(f"FALHOU: {ex}")
+    return 1 if falhas else 0
+
+
 def _safe(name: str) -> str:
     return re.sub(r"[^\w.\-]+", "_", name)
 
@@ -93,10 +118,21 @@ def main(argv=None) -> int:
                    help="cada arquivo de dados é um ensaio (padrão: cada pasta com dados é um ensaio)")
     r.add_argument("--perfil", help="nome de um perfil ou arquivo .yaml (padrão: Padrão)")
     r.add_argument("--config", help="pasta de configuração (perfis/ e os arquivos .yaml)")
+    m = sub.add_parser("importar", help="gera o dataset unificado (<ensaio>_unifiedDataset .csv/.mat/.yaml) "
+                                         "na pasta de cada ensaio")
+    m.add_argument("pasta")
+    m.add_argument("--filtro", help="expressão regular sobre o nome do ensaio")
+    m.add_argument("--sem-orion", action="store_true", help="não lê os logs do Orion")
+    m.add_argument("--arquivos", action="store_true", help="cada arquivo de dados é um ensaio")
+    m.add_argument("--refazer", action="store_true",
+                   help="reimporta também os já importados (usa a receita salva de cada um)")
+    m.add_argument("--config", help="pasta de configuração")
     sub.add_parser("app", help="abre o app (padrão)")
     args = p.parse_args(argv)
     if args.cmd == "relatorio":
         return cmd_relatorio(args)
+    if args.cmd == "importar":
+        return cmd_importar(args)
     from .gui.app import run_app
     return run_app()
 

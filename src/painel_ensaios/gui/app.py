@@ -12,9 +12,10 @@ import pandas as pd
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .. import __version__, checks, config, model, panels, profiles, report, schema
+from .. import __version__, checks, config, ingest, model, panels, profiles, report, schema
 from .ajuda import help_html
 from .configuracao import ConfigPage
+from .importacao import ImportPanel, rodar
 
 warnings.filterwarnings("ignore")
 pg.setConfigOptions(antialias=False, background="w", foreground="k")
@@ -286,7 +287,7 @@ class OpenDialog(QtWidgets.QDialog):
 
 # ------------------------------------------------------------------ janela
 class MainWindow(QtWidgets.QMainWindow):
-    COLS = ["Ensaio", "Fontes", "Erros", "Avisos", "Duração (min)"]
+    COLS = ["Ensaio", "Importado", "Fontes", "Erros", "Avisos", "Duração (min)"]
 
     def __init__(self):
         super().__init__()
@@ -320,6 +321,8 @@ class MainWindow(QtWidgets.QMainWindow):
             a = tb.addAction(txt, fn)
             a.setToolTip(tip)
         act("📂 Abrir pasta…", self.choose_folder, "Escolhe a pasta com os ensaios (só os nomes são lidos agora)")
+        act("📥 Importar todos", self.import_all, "Gera o dataset unificado de todos os ensaios da lista "
+            "(alinhamento automático, ou a receita salva de cada ensaio)")
         act("🔍 Verificar todos", self.check_all, "Lê e verifica todos os ensaios da lista")
         act("💾 Relatório HTML", self.export_html, "Salva gráficos e alertas do ensaio aberto num HTML interativo")
         act("📊 Resumo Excel", self.export_excel, "Uma linha por ensaio verificado e uma aba com todos os alertas")
@@ -399,7 +402,20 @@ class MainWindow(QtWidgets.QMainWindow):
                                "Características, fontes de dados e alinhamento, regras avaliadas e colunas",
                                "Escolha livre de sinais num gráfico"]):
             self.tabs.setTabToolTip(i, t)
-        split.addWidget(self.tabs)
+        self.importer = ImportPanel()
+        self.importer.gerado.connect(self._on_imported)
+        self.importer.mensagem.connect(lambda m: self.status.showMessage(m, 8000))
+        self.right = QtWidgets.QTabWidget()
+        self.right.setStyleSheet("QTabWidget#right > QTabBar::tab { padding: 6px 18px; font-weight: bold; }")
+        self.right.setObjectName("right")
+        self.right.addTab(self.importer, "📥  Importação")
+        self.right.addTab(self.tabs, "✅  Validação")
+        self.right.setTabToolTip(0, "Junta as fontes de dados do ensaio no dataset unificado (alinhamento, cortes, "
+                                    "descrição e observações)")
+        self.right.setTabToolTip(1, "Verificações sobre o dataset unificado: gráficos, alertas, resumo e sinais")
+        self.right.setCurrentIndex(1)
+        self.right.currentChanged.connect(lambda _: self._refresh_right())
+        split.addWidget(self.right)
         split.setSizes([470, 1030])
 
         # ---- áreas principais
@@ -455,6 +471,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.table.setItem(r, 0, name)
             for c in range(1, len(self.COLS)):
                 self.table.setItem(r, c, QtWidgets.QTableWidgetItem(""))
+            self._mark_imported(r, ref)
         self.status.showMessage(f"{len(self.refs)} ensaio(s) encontrados. Clique num ensaio para abrir.")
 
     def _filter_tests(self, txt):
@@ -465,15 +482,100 @@ class MainWindow(QtWidgets.QMainWindow):
         key = self.table.item(row, 0).data(QtCore.Qt.UserRole)
         return next(r for r in self.refs if r.key == key)
 
-    def _on_select(self):
+    def _mark_imported(self, r, ref):
+        it = self.table.item(r, 1)
+        if ingest.existe(ref):
+            it.setText("✓")
+            it.setToolTip(ingest.resumo_receita(ingest.ler_receita(ref)))
+        else:
+            it.setText("—")
+            it.setToolTip("Sem dataset unificado: a validação lê os arquivos das fontes direto")
+        it.setTextAlignment(QtCore.Qt.AlignCenter)
+
+    def _selected_ref(self):
         rows = self.table.selectionModel().selectedRows()
-        if not rows:
+        return self._ref_at(rows[0].row()) if rows else None
+
+    def _on_select(self):
+        self._refresh_right()
+
+    def _refresh_right(self):
+        ref = self._selected_ref()
+        if ref is None:
             return
-        ref = self._ref_at(rows[0].row())
+        if self.right.currentWidget() is self.importer:
+            self.importer.set_ref(ref, self.chk_orion.isChecked())
+            if self.importer._pendente:
+                self.importer.analisar()
+            return
         if ref.key in self.reports and not isinstance(self.reports[ref.key], Exception):
-            self.show_report(self.reports[ref.key])
+            if self.current is None or self.current.ensaio.ref.key != ref.key:
+                self.show_report(self.reports[ref.key])
         else:
             self._run([ref], show=True)
+
+    def _on_imported(self, ref):
+        self.reports.pop(ref.key, None)
+        if self.current is not None and self.current.ensaio.ref.key == ref.key:
+            self.current = None
+        r = self._row_of(ref.key)
+        if r is not None:
+            self._mark_imported(r, ref)
+            for c in range(2, len(self.COLS)):
+                self.table.item(r, c).setText("")
+                self.table.item(r, c).setBackground(QtGui.QBrush())
+            self.table.item(r, 0).setBackground(QtGui.QBrush())
+
+    def import_all(self):
+        if not self.refs or self._thread is not None:
+            return
+        novos = [r for r in self.refs if not ingest.existe(r)]
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle("Importar todos")
+        box.setText(f"{len(self.refs)} ensaio(s) na lista, {len(novos)} ainda sem dataset unificado.")
+        box.setInformativeText("Cada ensaio usa o alinhamento automático ou, se já foi importado, a receita "
+                               "salva (ajustes, cortes, descrição). Os arquivos das fontes não são alterados.")
+        b_novos = box.addButton(f"Só os não importados ({len(novos)})", QtWidgets.QMessageBox.AcceptRole)
+        b_todos = box.addButton(f"Todos ({len(self.refs)})", QtWidgets.QMessageBox.DestructiveRole)
+        box.addButton("Cancelar", QtWidgets.QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is b_novos:
+            refs = novos
+        elif box.clickedButton() is b_todos:
+            refs = list(self.refs)
+        else:
+            return
+        if not refs:
+            return
+        orion = self.chk_orion.isChecked()
+
+        def job(say):
+            falhas = []
+            for i, ref in enumerate(refs, 1):
+                say(f"[{i}/{len(refs)}] Importando {ref.name}")
+                try:
+                    ingest.importar(ref, orion, say)
+                except Exception as ex:  # noqa: BLE001
+                    falhas.append(f"{ref.name}: {ex}")
+            return falhas
+
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.BusyCursor)
+        self._thread = rodar(self, job, lambda res: self._imported_all(refs, res),
+                             lambda m: self.status.showMessage(m))
+
+    def _imported_all(self, refs, falhas):
+        QtWidgets.QApplication.restoreOverrideCursor()
+        self._thread = None
+        for ref in refs:
+            self._on_imported(ref)
+        if isinstance(falhas, Exception):
+            falhas = [str(falhas)]
+        msg = f"{len(refs) - len(falhas)} de {len(refs)} ensaio(s) importados."
+        if falhas:
+            QtWidgets.QMessageBox.warning(self, "Importar todos", msg + "\n\nFalhas:\n" + "\n".join(falhas[:30]))
+        self.status.showMessage(msg, 10000)
+        self.importer.imp = None
+        self._refresh_right()
 
     def check_all(self):
         if self.refs:
@@ -488,7 +590,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._worker = Worker(refs, self.chk_orion.isChecked(), self.perfil_escolhido())
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
-        self._worker.progress.connect(lambda m: self.status.showMessage(m))
+        self._worker.progress.connect(self.status.showMessage)
         self._worker.done.connect(self._on_done)
         self._worker.finished.connect(self._thread.quit)
         self._thread.finished.connect(self._on_thread_end)
@@ -511,18 +613,19 @@ class MainWindow(QtWidgets.QMainWindow):
         r = self._row_of(ref.key)
         if isinstance(res, Exception):
             if r is not None:
-                self.table.item(r, 1).setText("falha")
+                self.table.item(r, 2).setText("falha")
                 self.table.item(r, 0).setBackground(COR_LINHA["erro"])
                 self.table.item(r, 0).setToolTip(str(res))
             if self._show_on_done == ref.key:
                 self.summary.setHtml(f"<h2>{html.escape(ref.name)}</h2><p><b>Não foi possível ler o ensaio:</b> "
                                      f"{html.escape(str(res))}</p><pre>{html.escape(getattr(res, 'tb', ''))}</pre>")
                 self.tabs.setCurrentWidget(self.summary)
+                self.right.setCurrentWidget(self.tabs)
             return
         if r is not None:
             e = res.ensaio
             vals = [", ".join(e.fontes), str(res.count("erro")), str(res.count("aviso")), f"{e.duration_s / 60:.0f}"]
-            for c, v in enumerate(vals, start=1):
+            for c, v in enumerate(vals, start=2):
                 self.table.item(r, c).setText(v)
             cor = COR_LINHA["erro"] if res.count("erro") else COR_LINHA["aviso"] if res.count("aviso") else QtGui.QColor("#e6f4ea")
             for c in range(len(self.COLS)):
@@ -676,7 +779,20 @@ class MainWindow(QtWidgets.QMainWindow):
         cols = "".join(f"<tr><td>{html.escape(str(c.get('fonte', '')))}</td><td>{html.escape(str(c['coluna']))}</td>"
                        f"<td>{html.escape(str(c.get('sinal') or ''))}</td><td>{html.escape(str(c.get('origem', '')))}</td></tr>"
                        for c in e.columns)
+        rec = e.receita or {}
+        if e.dataset_unificado is not None:
+            origem = (f"Dataset unificado <code>{html.escape(e.dataset_unificado.name)}</code> "
+                      f"({html.escape(ingest.resumo_receita(rec))})")
+        else:
+            origem = "<span style='color:#a65f00'>Ensaio não importado: lido direto dos arquivos das fontes</span>"
+        desc = ""
+        if rec.get("descricao"):
+            desc += f"<p><b>Descrição:</b> {html.escape(str(rec['descricao']))}</p>"
+        if rec.get("observacoes"):
+            desc += ("<p><b>Observações:</b><br>" + html.escape(str(rec["observacoes"])).replace("\n", "<br>")
+                     + "</p>")
         return f"""<h2>{html.escape(e.name)}</h2>
+        <p>{origem}</p>{desc}
         <p>Perfil de verificação: <b>{html.escape(rep.perfil)}</b></p>
         <h3>Características</h3><table border=1 cellspacing=0 cellpadding=3>{rows}</table>
         <h3>Fontes de dados</h3><table border=1 cellspacing=0 cellpadding=3>

@@ -61,4 +61,25 @@ def test_areas_build_and_profile_roundtrip(tmp_tests, isolated_config, monkeypat
     assert "Fontes de dados" in w.help.toPlainText() or "fontes de dados" in w.help.toPlainText()
     assert "Faixa de valores" in w.help.toPlainText()
     assert "Como funciona" in "".join(b.text() for b in c.findChildren(QtWidgets.QAbstractButton))
+    # importação: aba própria, gera o dataset unificado e marca a lista
+    assert [w.right.tabText(i).strip() for i in range(w.right.count())] == ["📥  Importação".strip(), "✅  Validação".strip()]
+    QtWidgets.QMessageBox.question = staticmethod(lambda *a, **k: QtWidgets.QMessageBox.Yes)
+    w.right.setCurrentWidget(w.importer)
+    for _ in range(400):
+        app.processEvents()
+        if w.importer.imp is not None and w.importer._thread is None:
+            break
+        QtCore.QThread.msleep(25)
+    assert w.importer.imp is not None
+    w.importer.ed_desc.setText("Teste")
+    w.importer.gerar()
+    for _ in range(400):
+        app.processEvents()
+        if w.importer._thread is None:
+            break
+        QtCore.QThread.msleep(25)
+    from painel_ensaios import ingest
+    ref = w._selected_ref()
+    assert ingest.existe(ref) and ingest.ler_receita(ref)["descricao"] == "Teste"
+    assert w.table.item(w._row_of(ref.key), 1).text() == "✓"
     w.close()

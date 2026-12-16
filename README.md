@@ -2,10 +2,12 @@
 
 App desktop para conferir os ensaios do rig bateria / emulador (CMT-UPV): lê os
 arquivos do LabVIEW, do logger Keysight, do BMS Orion, da fonte Cinergia e as
-tabelas `.mat`, sincroniza as fontes de dados, junta tudo num esquema único de
-sinais e aponta trechos suspeitos.
+tabelas `.mat`, junta as fontes de dados num **dataset unificado** por ensaio
+(importação) e depois verifica esse dataset e aponta trechos suspeitos
+(validação).
 
-Os arquivos dos ensaios **nunca são alterados**: o painel só lê.
+Os arquivos dos ensaios **nunca são alterados**. A importação só **cria**, na
+pasta de cada ensaio, os arquivos `<ensaio>_unifiedDataset.csv/.mat/.yaml`.
 
 ## Baixar e abrir
 
@@ -31,7 +33,9 @@ Não é preciso ter Python instalado.
 2. Clique num ensaio. Ele é lido em segundo plano (arquivos que estão só na
    nuvem do OneDrive são baixados nessa hora).
 3. O app tem três áreas (abas no alto):
-   - **🧪 Ensaios**: abrir e verificar ensaios. Abas **Gráficos** (definidos
+   - **🧪 Ensaios**: lista de ensaios à esquerda; à direita **📥 Importação**
+     (alinhamento das fontes, cortes, passo, descrição, observações e
+     **Gerar dataset unificado**) e **✅ Validação**, com as abas **Gráficos** (definidos
      em `graficos.yaml`; faixas vermelhas/laranja marcam trechos com
      erro/aviso), **Alertas** (duplo clique leva o gráfico ao trecho),
      **Resumo** (características, fontes de dados e como cada uma foi
@@ -54,9 +58,24 @@ Não é preciso ter Python instalado.
 Linha de comando (útil para processar muitos ensaios):
 
 ```
+PainelEnsaios importar "<pasta>" [--filtro a03] [--sem-orion] [--arquivos] [--refazer]
 PainelEnsaios relatorio "<pasta>" -o relatorios [--filtro a03] [--sem-orion] [--arquivos]
               [--perfil "Nome do perfil" | --perfil meu_perfil.yaml] [--config <pasta>]
 ```
+
+## Importação: dataset unificado
+
+Equivale ao `DataProcess.m`: cada fonte é lida, alinhada com a principal
+(automático pela variação de `V_mod` + ajuste manual em segundos), cortada,
+reamostrada num passo fixo (padrão 1 s, linear) e unida. Na pasta do ensaio:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `<ensaio>_unifiedDataset.csv` | `Time` (absoluto), `t_s` (0 no corte) e todas as colunas de todas as fontes com os **nomes originais** (repetida em duas fontes: `<coluna>_<fonte>`). É o que a validação lê. |
+| `<ensaio>_unifiedDataset.mat` | Mesmos dados para o MATLAB: `S = load(f); T = struct2table(S.unifiedDataset); TT = table2timetable(T,'RowTimes',datetime(S.inicio)+seconds(T.t_s));` (nomes como o `readtable` faz, ex. `PackAmperage_Current_`). |
+| `<ensaio>_unifiedDataset.yaml` | Receita: descrição, observações, passo, corte, deslocamento automático e manual de cada fonte, alertas de alinhamento e de onde veio cada coluna. Reimportar reaproveita. |
+
+Sem dataset unificado a validação lê e sincroniza os arquivos na hora (nota L01).
 
 ## Fontes de dados e sinais
 
@@ -182,10 +201,10 @@ python -m painel_ensaios                     # abre o app
 pyinstaller packaging/painel.spec --noconfirm   # executável local em dist/
 ```
 
-Para publicar uma versão: `git tag v0.4.0 && git push --tags`. O GitHub gera
+Para publicar uma versão: `git tag v0.5.0 && git push --tags`. O GitHub gera
 os executáveis e anexa à release.
 
 Estrutura: `io/readers.py` (formatos), `schema.py` (aliases), `model.py`
 (descoberta, carregamento, junção de arquivos), `sync.py` (alinhamento),
-`expr.py` (expressões), `rules.py` (tipos de regra), `checks.py` (regras), `panels.py` (gráficos),
+`ingest.py` (importação), `expr.py` (expressões), `rules.py` (tipos de regra), `checks.py` (regras), `panels.py` (gráficos),
 `report.py` (HTML), `gui/app.py` (app).

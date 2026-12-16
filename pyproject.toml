@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "painel-ensaios"
-version = "0.4.0"
+version = "0.5.0"
 description = "Painel para interpretar ensaios térmicos do rig bateria / emulador (CMT-UPV)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ dependencies = [
   "pandas>=2.1",
   "pyyaml>=6",
   "mat-io>=1.0",
+  "scipy>=1.11",
   "PySide6>=6.6",
   "pyqtgraph>=0.13.7",
   "plotly>=5.20",

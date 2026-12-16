@@ -256,9 +256,15 @@ class KeyValueTable(QtWidgets.QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         self.table = QtWidgets.QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Nome", value_label, "Descrição"])
-        self.table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QtWidgets.QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(2, QtWidgets.QHeaderView.Stretch)
+        # colunas com largura própria (arrastáveis) e barra de rolagem horizontal:
+        # o texto não é cortado quando o painel fica estreito
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(QtWidgets.QHeaderView.Interactive)
+        hh.setStretchLastSection(False)
+        self.table.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+        self.table.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOn)
+        self.table.setTextElideMode(QtCore.Qt.ElideNone)
+        self.table.setWordWrap(False)
         self.table.verticalHeader().hide()
         self.table.horizontalHeaderItem(1).setToolTip(value_help)
         self.table.itemChanged.connect(lambda *_: self.edited.emit())
@@ -279,6 +285,13 @@ class KeyValueTable(QtWidgets.QWidget):
         for k, v in values.items():
             self._row(k, _fmt(v), descr.get(k, ""))
         self.table.blockSignals(False)
+        self.fit_columns()
+
+    def fit_columns(self):
+        """Cada coluna do tamanho do maior texto (limite 900 px); o resto rola."""
+        self.table.resizeColumnsToContents()
+        for c, minimo in ((0, 140), (1, 160), (2, 220)):
+            self.table.setColumnWidth(c, min(max(self.table.columnWidth(c) + 16, minimo), 900))
 
     def _row(self, k, v, d):
         r = self.table.rowCount()

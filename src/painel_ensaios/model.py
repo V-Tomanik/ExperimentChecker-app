@@ -25,6 +25,9 @@ from . import config, schema, sync
 from .io import readers
 
 
+UNIFICADO = "_unifieddataset"      # arquivos gerados pela importação (não são fontes)
+
+
 def _cfg() -> dict:
     return config.load("leitura")
 
@@ -81,7 +84,8 @@ class TestRef:
 def _data_files(folder: Path) -> list[Path]:
     try:
         ext = set(_exts())
-        return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in ext)
+        return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in ext
+                      and UNIFICADO not in p.name.lower())
     except OSError:
         return []
 
@@ -163,6 +167,8 @@ class Ensaio:
     load_seconds: float = 0.0
     columns: list = field(default_factory=list)              # tratamento de cada coluna original
     with_orion: bool = True
+    dataset_unificado: Path | None = None                     # se veio da importação
+    receita: dict | None = None
 
     @property
     def name(self) -> str:
@@ -200,6 +206,7 @@ class _Lida:
     tod0_s: float | None = None  # hora do dia do início (fonte Cinergia, sem data)
     offset_s: float = 0.0        # t_fonte + offset_s = t_principal
     ok: bool = True
+    raw: pd.DataFrame | None = None  # colunas originais + t_s (só na importação)
 
 
 def _group(files: list[Path]) -> dict[str, tuple[Fonte, list[Path]]]:
@@ -224,18 +231,39 @@ def _pick(fo: Fonte, files: list[Path]) -> Path:
     return min(files, key=lambda p: (_ext_rank(p, fo.preferir), -size(p)))
 
 
-def _read(fo: Fonte, path: Path):
+def _read(fo: Fonte, path: Path, todas_colunas: bool = False):
     if path.suffix.lower() == ".mat":
         return readers.read_mat(path)
     leitor = fo.leitor or readers.leitor_de(path)
     if leitor not in readers.LEITORES:
         raise ValueError(f"formato não reconhecido (defina 'leitor' da fonte {fo.nome})")
+    if leitor == "orion":
+        return readers.read_orion(path, todas_colunas=todas_colunas)
     return readers.LEITORES[leitor](path)
 
 
-def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
+def load(ref: TestRef, with_orion: bool = True, progress=None, bruto: bool = False) -> Ensaio:
+    """Ensaio pronto para a validação. Se a pasta tem o dataset unificado (aba
+    Importação), ele é usado; senão os arquivos das fontes são lidos e
+    sincronizados na hora (``bruto=True`` força isto)."""
+    from . import ingest
+    if not bruto and ingest.existe(ref):
+        return ingest.carregar(ref, progress=progress)
     t_start = time.time()
     e = Ensaio(ref=ref, with_orion=with_orion)
+    lidas = ler_fontes(ref, e, with_orion, progress)
+    alinhar(e, lidas)
+    _merge(e, [l for l in lidas if l.ok])
+    e.fontes = {l.fonte.nome: l.path for l in lidas}
+    e.notes.append("Ensaio não importado: lido direto dos arquivos das fontes (a aba Importação gera o "
+                   "dataset unificado)")
+    e.load_seconds = time.time() - t_start
+    return e
+
+
+def ler_fontes(ref: TestRef, e: Ensaio, with_orion: bool = True, progress=None,
+               todas_colunas: bool = False) -> list[_Lida]:
+    """Lê cada fonte de dados do ensaio como uma tabela no tempo."""
     say = progress or (lambda msg: None)
     groups = _group(ref.files)
 
@@ -257,7 +285,7 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
             continue       # não é um arquivo de dados (ex. perfil de entrada)
         try:
             say(f"Lendo {path.name}")
-            raw = _read(fo, path)
+            raw = _read(fo, path, todas_colunas)
         except Exception as ex:  # noqa: BLE001 - mostra o problema sem derrubar o ensaio
             e.notes.append(f"Falha ao ler {path.name} (fonte {nome}): {ex}")
             continue
@@ -270,10 +298,15 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
             df = df.drop(columns=["tod_s"])
         c = schema.canonicalize(df)
         e.columns += [dict(fonte=nome, **r) for r in c.columns]
-        lidas.append(_Lida(fo, path, c, raw.t0, False, tod0))
+        lidas.append(_Lida(fo, path, c, raw.t0, False, tod0, raw=df if todas_colunas else None))
 
     if not lidas:
         raise ValueError("nenhum arquivo de dados reconhecido")
+    return lidas
+
+
+def alinhar(e: Ensaio, lidas: list[_Lida]):
+    """Escolhe a fonte principal (fica em lidas[0]) e sincroniza as outras com ela."""
 
     # --- principal: a primeira fonte marcada como principal; senão a primeira lida
     prim = next((l for l in lidas if l.fonte.principal), lidas[0])
@@ -300,11 +333,6 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
                     res.method != "relogio" and res.reliable:
                 e.t0, e.t0_estimated = l.t0 - timedelta(seconds=l.offset_s), False
                 break
-
-    _merge(e, [l for l in lidas if l.ok])
-    e.fontes = {l.fonte.nome: l.path for l in lidas}
-    e.load_seconds = time.time() - t_start
-    return e
 
 
 def _sync(e: Ensaio, prim: _Lida, l: _Lida):

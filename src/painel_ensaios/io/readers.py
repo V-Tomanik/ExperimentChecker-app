@@ -177,14 +177,17 @@ def _parse_orion_time(s: pd.Series) -> pd.Series:
     return pd.to_datetime(cleaned, format="%a %b %d %H:%M:%S %Y", errors="coerce")
 
 
-def read_orion(path: Path) -> RawTable:
-    # o log do Orion tem centenas de colunas: lê só Time e as que casam com algum alias
+def read_orion(path: Path, todas_colunas: bool = False) -> RawTable:
+    # o log do Orion tem centenas de colunas: na validação lê só Time e as que casam
+    # com algum alias; na importação lê todas
     from .. import schema
-    df = pd.read_csv(path, usecols=lambda c: c.strip() == "Time" or schema.canonical(c.strip()) is not None,
-                     low_memory=False)
+    usecols = None if todas_colunas else (lambda c: c.strip() == "Time" or schema.canonical(c.strip()) is not None)
+    df = pd.read_csv(path, usecols=usecols, low_memory=False)
     df.columns = [c.strip() for c in df.columns]
     times = _parse_orion_time(df["Time"])
     df = df.drop(columns=["Time"]).apply(pd.to_numeric, errors="coerce")
+    if todas_colunas:
+        df = df.loc[:, df.notna().any()]          # colunas de texto viram NaN: fora
     ok = times.notna()
     df, times = df[ok].reset_index(drop=True), times[ok].reset_index(drop=True)
     t0 = times.iloc[0].to_pydatetime() if len(times) else None
