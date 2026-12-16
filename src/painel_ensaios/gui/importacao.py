@@ -105,8 +105,10 @@ class ImportPanel(QtWidgets.QWidget):
             "A <b>importação</b> junta os arquivos do ensaio (uma tabela por <i>fonte de dados</i>) num "
             "<b>dataset unificado</b>, gravado na própria pasta do ensaio: <code>&lt;ensaio&gt;_unifiedDataset"
             ".csv</code> (usado pela Validação), <code>.mat</code> (MATLAB) e <code>.yaml</code> (receita).",
-            "<ol style='margin:0'><li>Cada fonte é alinhada com a principal pela variação de V_mod (coluna "
-            "<i>Automático</i>). Confira no gráfico e corrija em <i>Ajuste manual</i> se precisar.</li>"
+            "<ol style='margin:0'><li>Cada fonte é alinhada pela variação de V_mod (ou da vazão) comparada com a principal ou "
+            "com outra fonte já alinhada; sem sinal em comum, vale o relógio dos arquivos (coluna <i>Automático</i>). "
+            "Confira nos gráficos (tensão em cima, |corrente| de carga/descarga embaixo) e corrija em "
+            "<i>Ajuste manual</i> se precisar.</li>"
             "<li>Arraste a faixa cinza (ou use Início/Fim) para cortar o começo e o fim do ensaio. O tempo do "
             "dataset começa em zero no corte.</li>"
             "<li>Todas as fontes são reamostradas no <i>Passo</i> (interpolação linear) e unidas, com os nomes "
@@ -144,6 +146,7 @@ class ImportPanel(QtWidgets.QWidget):
         self.table.setHorizontalHeaderLabels(self.COLS)
         self.table.verticalHeader().hide()
         self.table.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
+        self.table.setWordWrap(False)
         hh = self.table.horizontalHeader()
         for c in range(len(self.COLS) - 1):
             hh.setSectionResizeMode(c, QtWidgets.QHeaderView.ResizeToContents)
@@ -169,10 +172,6 @@ class ImportPanel(QtWidgets.QWidget):
         self.cmb_sinal.setToolTip("Sinal mostrado no gráfico para conferir o alinhamento (o mesmo em todas as fontes)")
         self.cmb_sinal.currentIndexChanged.connect(lambda _: self._plot())
         row.addWidget(self.cmb_sinal)
-        self.chk_norm = QtWidgets.QCheckBox("Normalizar")
-        self.chk_norm.setToolTip("Mostra cada curva sem a média (sensores com offset ficam sobrepostos)")
-        self.chk_norm.toggled.connect(lambda _: self._plot())
-        row.addWidget(self.chk_norm)
         row.addSpacing(16)
         self.sp_passo = _spin(0.01, 3600, 2, " s", "Passo do dataset unificado (reamostragem linear)")
         self.sp_ini = _spin(-1e7, 1e7, 1, " s", "Corte de início, no tempo da fonte principal")
@@ -189,15 +188,27 @@ class ImportPanel(QtWidgets.QWidget):
         tl.addWidget(gb)
         split.addWidget(top)
 
+        graf = QtWidgets.QSplitter(QtCore.Qt.Vertical)
         self.plot = pg.PlotWidget()
         self.plot.showGrid(x=True, y=True, alpha=0.3)
-        self.plot.setLabel("bottom", "Tempo da fonte principal (min)")
         self.plot.addLegend(offset=(10, 5))
         self.region = pg.LinearRegionItem(brush=pg.mkBrush(120, 120, 120, 40))
         self.region.setZValue(-10)
         self.region.sigRegionChangeFinished.connect(self._from_region)
-        split.addWidget(self.plot)
-        split.setSizes([360, 420])
+        # correntes de carga/descarga em valor absoluto (o sinal muda entre Orion e fonte)
+        self.plot_i = pg.PlotWidget()
+        self.plot_i.showGrid(x=True, y=True, alpha=0.3)
+        self.plot_i.addLegend(offset=(10, 5))
+        self.plot_i.setLabel("left", "|Corrente|", units="A")
+        self.plot_i.setLabel("bottom", "Tempo da fonte principal (min)")
+        self.plot_i.setXLink(self.plot)
+        self.region_i = pg.LinearRegionItem(brush=pg.mkBrush(120, 120, 120, 40), movable=False)
+        self.region_i.setZValue(-10)
+        graf.addWidget(self.plot)
+        graf.addWidget(self.plot_i)
+        graf.setSizes([300, 200])
+        split.addWidget(graf)
+        split.setSizes([330, 500])
 
         row = QtWidgets.QHBoxLayout()
         self.btn_auto = QtWidgets.QPushButton("↺ Zerar ajustes manuais")
@@ -221,7 +232,7 @@ class ImportPanel(QtWidgets.QWidget):
 
     def _set_enabled(self, on: bool):
         for w in (self.ed_desc, self.ed_obs, self.table, self.cmb_sinal, self.sp_passo, self.sp_ini,
-                  self.sp_fim, self.btn_auto, self.btn_gerar, self.chk_norm):
+                  self.sp_fim, self.btn_auto, self.btn_gerar):
             w.setEnabled(on)
         self.btn_reler.setEnabled(self.ref is not None and self._thread is None)
 
@@ -244,6 +255,7 @@ class ImportPanel(QtWidgets.QWidget):
     def _clear(self):
         self.table.setRowCount(0)
         self.plot.clear()
+        self.plot_i.clear()
         self.ed_desc.clear()
         self.ed_obs.clear()
         self._set_enabled(False)
@@ -299,7 +311,9 @@ class ImportPanel(QtWidgets.QWidget):
     def _avisos_html(self):
         if not self.imp or not self.imp.alertas:
             return ""
-        return "".join(f"<span style='color:#a65f00'>⚠ {html.escape(a)}</span><br>" for a, _ in self.imp.alertas)
+        return "".join(f"<span style='color:#a65f00'><b>⚠ {html.escape(a)}</b></span><br>"
+                       f"<span style='color:#555; font-size:9pt'>{html.escape(b)}</span><br>"
+                       for a, b in self.imp.alertas)
 
     def _fill(self):
         imp = self.imp
@@ -322,6 +336,8 @@ class ImportPanel(QtWidgets.QWidget):
             for c, v in enumerate(vals, start=1):
                 it = QtWidgets.QTableWidgetItem(v)
                 it.setFlags(QtCore.Qt.ItemIsEnabled)
+                if c == 7:
+                    it.setToolTip(v)
                 if c == 1:
                     it.setForeground(cor)
                     f_ = it.font()
@@ -334,6 +350,10 @@ class ImportPanel(QtWidgets.QWidget):
             sp.valueChanged.connect(lambda v, f=f, r=r: self._ajuste(f, r, v))
             self.table.setCellWidget(r, 5, sp)
             self._total(r, f)
+        self.table.resizeRowsToContents()
+        h = self.table.horizontalHeader().height() + 2 * self.table.frameWidth() + 4
+        h += sum(self.table.rowHeight(r) for r in range(self.table.rowCount()))
+        self.table.setFixedHeight(min(h, 260))
         # sinais para conferir: os que existem em mais de uma fonte (sincronizar primeiro)
         from .. import config
         pref = list((config.load("leitura").get("sincronizar") or {}).get("sinais") or [])
@@ -402,9 +422,11 @@ class ImportPanel(QtWidgets.QWidget):
         self.region.blockSignals(True)
         self.region.setRegion((self.sp_ini.value() / 60, self.sp_fim.value() / 60))
         self.region.blockSignals(False)
+        self.region_i.setRegion((self.sp_ini.value() / 60, self.sp_fim.value() / 60))
 
     def _from_region(self):
         a, b = self.region.getRegion()
+        self.region_i.setRegion((a, b))
         self.sp_ini.blockSignals(True)
         self.sp_fim.blockSignals(True)
         self.sp_ini.setValue(round(a * 60, 1))
@@ -417,23 +439,31 @@ class ImportPanel(QtWidgets.QWidget):
             return
         sig = self.cmb_sinal.currentData()
         self.plot.clear()
+        self.plot_i.clear()
         self.plot.addItem(self.region)
+        self.plot_i.addItem(self.region_i)
         if sig:
             info = schema.signal_info(sig)
             self.plot.setLabel("left", info.label, units=info.unit if info.unit else None)
+        correntes = [k for k, v in schema.all_signals().items() if str(v.get("unit", "")) == "A"]
         for r, f in enumerate(self.imp.fontes):
-            if not sig or sig not in f.ref_df or not f.usar:
+            if not f.usar:
                 continue
             t = (f.ref_df["t_s"].to_numpy(dtype=float) + f.deslocamento_s) / 60
-            v = f.ref_df[sig].to_numpy(dtype=float)
-            if self.chk_norm.isChecked():
-                v = v - np.nanmedian(v)
             pen = pg.mkPen(CORES[r % len(CORES)], width=1.4 if f.principal else 1.1)
-            self.plot.plot(t, v, pen=pen, name=f"{f.nome} ({f.deslocamento_s:+.0f} s)",
-                           connect="finite", skipFiniteCheck=True)
+            if sig and sig in f.ref_df:
+                self.plot.plot(t, f.ref_df[sig].to_numpy(dtype=float), pen=pen,
+                               name=f"{f.nome} ({f.deslocamento_s:+.0f} s)", connect="finite", skipFiniteCheck=True)
+            for c in correntes:
+                if c in f.ref_df and f.ref_df[c].notna().sum() > 2:
+                    self.plot_i.plot(t, np.abs(f.ref_df[c].to_numpy(dtype=float)), pen=pen,
+                                     name=f"{f.nome}: {schema.signal_info(c).label}", connect="finite",
+                                     skipFiniteCheck=True)
+        reg = (self.sp_ini.value() / 60, self.sp_fim.value() / 60)
         self.region.blockSignals(True)
-        self.region.setRegion((self.sp_ini.value() / 60, self.sp_fim.value() / 60))
+        self.region.setRegion(reg)
         self.region.blockSignals(False)
+        self.region_i.setRegion(reg)
 
     # ------------------------------------------------------------ gravar
     def _coletar(self):

@@ -207,6 +207,7 @@ class _Lida:
     offset_s: float = 0.0        # t_fonte + offset_s = t_principal
     ok: bool = True
     raw: pd.DataFrame | None = None  # colunas originais + t_s (só na importação)
+    confiavel: bool = False          # alinhada com a principal por correlação confiável (direta ou em cadeia)
 
 
 def _group(files: list[Path]) -> dict[str, tuple[Fonte, list[Path]]]:
@@ -322,25 +323,58 @@ def alinhar(e: Ensaio, lidas: list[_Lida]):
             e.notes.append(f"Início estimado pela data de modificação de {prim.path.name} ({prim.t0:%Y-%m-%d %H:%M})")
     e.t0, e.t0_estimated = prim.t0, prim.t0_estimated
 
-    # --- sincroniza as outras fontes com a principal
-    for l in lidas[1:]:
-        _sync(e, prim, l)
+    # --- sincroniza as outras fontes: com a principal quando têm um sinal em comum com
+    # ela; senão com uma fonte já alinhada que tenha (ex. LabVIEW sem V_mod: o Orion é
+    # alinhado pelo V_mod do logger, que foi alinhado com o LabVIEW)
+    feitas = [prim]
+    resto = list(lidas[1:])
+    while resto:
+        escolha = None
+        for l in resto:
+            if _sync_signal(prim, l):
+                escolha = (l, prim)
+                break
+        if escolha is None:
+            for l in resto:
+                bases = [b for b in feitas[1:] if b.ok and _sync_signal(b, l) and e.syncs[b.fonte.nome].reliable
+                         and e.syncs[b.fonte.nome].method != "relogio"]
+                bases += [b for b in feitas[1:] if b.ok and _sync_signal(b, l) and b not in bases]
+                if bases:
+                    escolha = (l, bases[0])
+                    break
+        if escolha is None:
+            escolha = (resto[0], prim)
+        l, base = escolha
+        _sync(e, prim, l, base, base.offset_s if base is not prim else 0.0)
+        res = e.syncs.get(l.fonte.nome)
+        l.confiavel = bool(l.ok and res is not None and res.method != "relogio" and res.reliable
+                           and (base is prim or base.confiavel))
+        resto.remove(l)
+        feitas.append(l)
     if e.t0_estimated:
         # uma fonte com relógio próprio e bem alinhada dá o início exato
         for l in lidas[1:]:
             res = e.syncs.get(l.fonte.nome)
-            if l.ok and l.t0 is not None and not l.t0_estimated and res is not None and \
-                    res.method != "relogio" and res.reliable:
+            if l.confiavel and l.t0 is not None and not l.t0_estimated:
                 e.t0, e.t0_estimated = l.t0 - timedelta(seconds=l.offset_s), False
                 break
 
 
-def _sync(e: Ensaio, prim: _Lida, l: _Lida):
-    """Calcula l.offset_s comparando o sinal de referência das duas fontes."""
+def _sync_signal(a: _Lida, b: _Lida) -> str | None:
+    """Primeiro sinal de sincronização com dados nas duas fontes."""
+    sc = _cfg().get("sincronizar") or {}
+    sinais = b.fonte.sincronizar or sc.get("sinais") or []
+    return next((s for s in sinais if _valid(a.canon.df, s) and _valid(b.canon.df, s)), None)
+
+
+def _sync(e: Ensaio, prim: _Lida, l: _Lida, base: _Lida | None = None, base_off: float = 0.0):
+    """Calcula l.offset_s (t_fonte + offset = t_principal) comparando um sinal comum com
+    ``base`` (a principal ou uma fonte já alinhada com ela, deslocada de ``base_off``)."""
     sc = _cfg().get("sincronizar") or {}
     janela = float(l.fonte.janela_s or sc.get("janela_s", 600))
-    nome = l.fonte.nome
-    pdf, adf = prim.canon.df, l.canon.df
+    nome, pnome = l.fonte.nome, prim.fonte.nome
+    base = base or prim
+    bnome = base.fonte.nome
     # a fonte Cinergia só tem a hora do dia: a data vem da principal
     if l.t0 is None and l.tod0_s is not None and prim.t0 is not None:
         day = datetime(prim.t0.year, prim.t0.month, prim.t0.day)
@@ -348,46 +382,61 @@ def _sync(e: Ensaio, prim: _Lida, l: _Lida):
         if l.t0 < prim.t0 - timedelta(hours=12):
             l.t0 += timedelta(days=1)
         l.t0_estimated = prim.t0_estimated
+    adf = l.canon.df
     if l.t0 is None and l.tod0_s is None:
         l.t0 = mtime_start(l.path, float(adf["t_s"].iloc[-1]) if len(adf) else 0.0)
         l.t0_estimated = l.t0 is not None
     clock = (l.t0 - prim.t0).total_seconds() if (l.t0 is not None and prim.t0 is not None) else None
+    estimado = l.t0_estimated or prim.t0_estimated
+    porque_aprox = (f" O {pnome} não grava a data: o início dele foi estimado pela hora em que o arquivo foi "
+                    "salvo pela última vez menos a duração do ensaio, então este alinhamento pode errar de "
+                    "segundos a minutos.") if prim.t0_estimated else (
+                    f" O {nome} não grava a data: o início foi estimado pela hora em que o arquivo foi salvo "
+                    "pela última vez menos a duração, então pode errar de segundos a minutos.") if estimado else ""
+    corrigir = " Confira no gráfico da Importação e corrija com o Ajuste manual se as curvas não coincidirem."
 
-    sinais = l.fonte.sincronizar or sc.get("sinais") or []
-    ref_sig = next((s for s in sinais if _valid(pdf, s) and _valid(adf, s)), None)
+    ref_sig = _sync_signal(base, l)
     res = None
     if ref_sig is not None:
+        bdf = base.canon.df
+        tb = bdf["t_s"] + base_off
         if clock is not None:
-            res = sync.xcorr_offset(pdf["t_s"], pdf[ref_sig], adf["t_s"], adf[ref_sig],
-                                    center_s=clock, max_shift_s=janela)
+            res = sync.xcorr_offset(tb, bdf[ref_sig], adf["t_s"], adf[ref_sig], center_s=clock, max_shift_s=janela)
         else:
-            res = sync.xcorr_offset(pdf["t_s"], pdf[ref_sig], adf["t_s"], adf[ref_sig])
-        res.sinal = ref_sig
-        if res.method == "correlacao" and not res.reliable and clock is not None:
-            e.sync_notes.append((f"{nome}: sincronização por {ref_sig} incerta",
-                                 f"Pico de correlação pouco destacado (razão {res.peak_ratio:.2f}); "
-                                 f"mantido o alinhamento pelo relógio. Confira nos gráficos."))
-            res = sync.SyncResult(clock, float("nan"), "relogio", sinal=ref_sig)
-        elif res.method == "correlacao" and not res.reliable:
-            e.sync_notes.append((f"{nome}: sincronização por {ref_sig} incerta",
-                                 f"Atraso escolhido {res.offset_s:.0f} s, mas o pico de correlação é pouco "
-                                 f"destacado (razão {res.peak_ratio:.2f}); confira antes de usar esses sinais."))
+            res = sync.xcorr_offset(tb, bdf[ref_sig], adf["t_s"], adf[ref_sig])
+        res.sinal, res.base = ref_sig, bnome
+        if res.method == "correlacao" and not res.reliable:
+            amb = (f"Comparando as variações de {ref_sig} do {nome} com as do {bnome}, nenhum atraso se destaca "
+                   f"(o melhor é só {res.peak_ratio:.2f}× melhor que o segundo; o normal é acima de "
+                   f"{float(sc.get('razao_pico_min', 1.5)):g}×). Isso acontece quando o sinal quase não varia ou "
+                   "varia igual em vários momentos.")
+            if clock is not None:
+                e.sync_notes.append((f"{nome}: alinhamento automático incerto (pelo relógio)",
+                                     amb + " Foi usado o relógio dos arquivos." + porque_aprox + corrigir))
+                res = sync.SyncResult(clock, float("nan"), "relogio")
+            else:
+                e.sync_notes.append((f"{nome}: alinhamento automático incerto",
+                                     amb + f" Foi usado o melhor atraso ({res.offset_s:+.0f} s)." + corrigir))
         elif res.method == "nenhum":
             res = None
     if res is None:
         if clock is None:
-            e.sync_notes.append((f"{nome}: não foi possível alinhar no tempo",
-                                 f"Sem relógio e sem sinal em comum ({', '.join(sinais) or 'nenhum definido'}) "
-                                 "com a fonte principal: sinais não incorporados."))
+            e.sync_notes.append((f"{nome}: não foi possível alinhar",
+                                 f"O {nome} não tem relógio nem sinal em comum com as outras fontes "
+                                 f"({', '.join(sc.get('sinais') or []) or 'nenhum definido'}); ficou fora do dataset."))
             l.ok = False
             e.syncs[nome] = sync.SyncResult(0.0, float("nan"), "nenhum")
             return
         res = sync.SyncResult(clock, float("nan"), "relogio")
-        aprox = " (aproximado: data de modificação do arquivo)" if (l.t0_estimated or prim.t0_estimated) else ""
-        motivo = (f"A correlação de {ref_sig} não achou o atraso em ±{janela:.0f} s do relógio." if ref_sig else
-                  f"Nenhum dos sinais de sincronização ({', '.join(sinais) or 'nenhum definido'}) existe nas duas "
-                  "fontes.")
-        e.sync_notes.append((f"{nome}: alinhado só pelo relógio{aprox}", motivo + " Confira o alinhamento nos gráficos."))
+        if ref_sig:
+            motivo = (f"A comparação de {ref_sig} com o {bnome} não achou o atraso em ±{janela:.0f} s do que os "
+                      "relógios dizem.")
+        else:
+            motivo = (f"O {nome} não tem nenhum sinal de sincronização "
+                      f"({', '.join(sc.get('sinais') or []) or 'nenhum definido'}) em comum com as outras fontes.")
+        if estimado or ref_sig:
+            titulo = f"{nome}: alinhado só pelo relógio" + (" (início estimado)" if estimado else "")
+            e.sync_notes.append((titulo, motivo + porque_aprox + corrigir))
     l.offset_s = res.offset_s
     e.syncs[nome] = res
 

@@ -19,6 +19,7 @@ class SyncResult:
     peak_ratio: float = float("nan")   # pico escolhido / segundo melhor pico (>1,5 = inequívoco)
     sinal: str = ""                    # sinal usado na correlação
     texto: str = ""                    # descrição pronta (dataset unificado)
+    base: str = ""                     # fonte com que foi comparada
 
     @property
     def reliable(self) -> bool:
@@ -32,9 +33,10 @@ class SyncResult:
         if self.method == "nenhum":
             return "não alinhada"
         if self.method == "relogio":
-            return f"pelo relógio, atraso {self.offset_s:+.0f} s"
-        return (f"por {self.sinal or 'correlação'}, atraso {self.offset_s:+.0f} s "
-                f"(r = {self.corr:.2f}, pico {self.peak_ratio:.1f}×{'' if self.reliable else ', incerto'})")
+            return f"pelo relógio dos arquivos ({self.offset_s:+.0f} s)"
+        com = f" com {self.base}" if self.base else ""
+        return (f"pela variação de {self.sinal or 'um sinal'}{com} ({self.offset_s:+.0f} s; "
+                f"{'confiável' if self.reliable else 'incerto'}: pico {self.peak_ratio:.1f}×, r = {self.corr:.2f})")
 
 
 def _grid(t, v, dt):
