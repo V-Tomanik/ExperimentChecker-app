@@ -30,22 +30,21 @@ Não é preciso ter Python instalado.
    ensaio.
 2. Clique num ensaio. Ele é lido em segundo plano (arquivos que estão só na
    nuvem do OneDrive são baixados nessa hora).
-3. Abas:
-   - **Gráficos**: temperaturas do laço, bateria/tanque (faixa mín–máx das
-     células, sem os sensores defeituosos), atuadores e vazão, trocas de calor
-     (W e kJ acumulado) e sinais elétricos. Faixas vermelhas/laranja marcam
-     trechos com erro/aviso. Sinais com "(?)" têm mapeamento a confirmar.
-   - **Alertas**: duplo clique num alerta leva o gráfico até o trecho.
-   - **Resumo**: características do ensaio, energias, regras avaliadas,
-     arquivos usados e mapeamento de colunas.
-   - **Explorar sinais**: escolha livre de qualquer sinal.
-   - **Verificações**: perfis de verificação (ver abaixo): ligar/desligar
-     regras, mudar limites e nível, criar regras novas sem programar e
-     testá-las no ensaio aberto.
-   - **Mapeamento**: como cada coluna original virou um sinal; dá para mudar
-     o sinal, ignorar a coluna, corrigir escala/offset e criar sinais novos.
-   - **Ajuda**: versão, como o app funciona, formatos lidos, o que cada
-     configuração faz e as regras do perfil ativo.
+3. O app tem três áreas (abas no alto):
+   - **🧪 Ensaios**: abrir e verificar ensaios. Abas **Gráficos** (definidos
+     em `graficos.yaml`; faixas vermelhas/laranja marcam trechos com
+     erro/aviso), **Alertas** (duplo clique leva o gráfico ao trecho),
+     **Resumo** (características, energias, regras avaliadas e por que algumas
+     não foram, arquivos, mapeamento) e **Explorar sinais**.
+   - **⚙ Configuração**: tudo o que o app verifica e lê, sempre gravado em
+     arquivos YAML. Abas **Perfis** (o que é o perfil, quando vale,
+     parâmetros e variáveis), **Verificações** (criar, editar, duplicar,
+     excluir e testar regras pelo formulário, com dica em cada campo e em
+     cada tipo, ou editar o YAML do perfil direto), **Mapeamento de colunas**,
+     **Leitura de arquivos** (`leitura.yaml`), **Gráficos** (`graficos.yaml`),
+     **Calor e fluido** (`thermal.yaml`) e **Sinais** (`signals.yaml`).
+   - **❓ Ajuda**: guia de uso, como o app funciona, tipos de regra e todas as
+     funções das expressões, formatos lidos e onde ficam os arquivos.
 4. **Verificar todos** roda as regras em todos os ensaios da pasta e pinta a
    lista (vermelho = erro, laranja = aviso, verde = ok).
 5. **Relatório HTML** salva um relatório interativo do ensaio aberto, que abre
@@ -68,21 +67,26 @@ perfil de maior prioridade que serve para ele. O perfil *Padrão* vem com o
 app; para mudá-lo use **Duplicar** (ou salve: o app grava uma cópia com o mesmo
 nome na pasta de configuração; **Excluir** a cópia volta ao original).
 
-Regras que dá para criar no app, sem programar:
+**Nenhuma regra está escrita no programa.** O código só sabe executar tipos
+genéricos de regra; todas as regras concretas (códigos, títulos, limites,
+mensagens) estão no perfil. Um perfil tem `parametros` (limites com nome),
+`variaveis` (expressões com nome) e `regras`:
 
-| Tipo | Exemplo |
+| Tipo | O que faz |
 |---|---|
-| Faixa | `T_heater_out` deve ficar abaixo de 70 °C por mais de 10 s |
-| Condição | quando `duty_pct > 10 e flow_lpm > 0.3`, exigir `T_heater_out > T_return` |
-| Causa → efeito | se `duty_pct > 50` por 60 s, `T_heater_out` deve subir 1 K em 300 s |
-| Nome do ensaio | mediana de `flow_lpm` deve bater com o `CF` do nome (±1) |
+| `faixa` | sinal/expressão deve ficar entre mín e máx |
+| `condicao` | quando A vale, B deve valer (por trechos) |
+| `trechos` | cada trecho em que A vale é julgado por inteiro (ex. aquecedor ligado → saída sobe) |
+| `ensaio` | uma condição sobre o ensaio inteiro (médias, máximos, energias) |
+| `causa_efeito` | se A ocorre, o sinal B deve subir/descer dentro de um tempo |
+| `nome_ensaio` | um valor medido deve bater com o nome (ex. `CF`, `TA`) |
+| `sinais_obrigatorios` | sinais que devem existir, por tipo de ensaio |
+| `notas_leitura` | avisos do leitor, do alinhamento e erros do Orion |
 
-Expressões aceitam sinais, números, `+ - * / **`, comparações, `e`/`ou`/`não`
-e as funções `abs`, `media_movel(x, s)`, `derivada(x, s)`, `atraso(x, s)`,
-`variacao(x, s)`, `entre(x, a, b)`, `maximo`, `minimo`, `media`, `mediana`,
-`desvio`. Variáveis extras: `T_cell_max/min/mean`, `Q_<elemento>` (W),
-`P_aquecedor_esperada`, `t`, `t_min` e os valores do nome (`TA`, `CF`…).
-O perfil *Padrão* traz quatro exemplos desligados (U01–U04).
+Campos comuns: `se` (só roda se a condição vale), `para_cada` (repete a
+regra para cada sinal que casa com um padrão, ex. `T_*`; o sinal vira `x`),
+`tipos_ensaio`, `mensagem` com `{expressão:formato}`. A lista completa de
+funções e variáveis está na aba Ajuda.
 
 ## Mapeamento de colunas
 
@@ -112,16 +116,18 @@ configuração nos dois computadores. Padrão: `~/.painel_ensaios/`.
 Os arquivos ficam em `src/painel_ensaios/config/`. Para mudar algo sem
 recompilar, copie o arquivo para uma pasta `painel_config/` ao lado do
 executável, para `~/.painel_ensaios/` ou para a pasta de configuração escolhida
-no app, e edite só as chaves que quiser: elas sobrepõem as originais. Limites
-e regras também podem ir num perfil (aba Verificações).
+no app, e edite só as chaves que quiser: elas sobrepõem as originais. Todos podem ser
+editados no app (área Configuração).
 
 | Arquivo | O que controla |
 |---|---|
 | `signals.yaml` | Esquema único de sinais e os **aliases** (nomes de coluna de cada arquivo). Coluna nova ou renomeada → acrescente um alias. |
 | `thermal.yaml` | Propriedades do glicol 50/50, potência nominal do aquecedor, **elementos** de troca de calor (sensores de entrada/saída e vazão) e balanços. |
-| `rules.yaml` | Limites de todas as regras de alerta. |
+| `leitura.yaml` | O que é um ensaio (padrão de pasta), papel de cada arquivo pelo nome, leitura do nome (TA, CF…), tipos de ensaio, arquivos auxiliares, sincronização e fuso horário. |
+| `graficos.yaml` | Painéis da aba Gráficos e do relatório HTML. |
+| `perfis/*.yaml` | Perfis: parâmetros, variáveis e todas as regras. |
 
-## O que é verificado
+## O que o perfil Padrão verifica
 
 | Código | Regra |
 |---|---|
@@ -144,7 +150,7 @@ e regras também podem ir num perfil (aba Verificações).
 | F07/F08 | Sensor de célula fora do padrão; dispersão grande entre células. |
 | F09 | ΔT da cold plate com sinal incoerente com a temperatura da bateria (sensores trocados?). |
 | F10 | Orion com erro ativo durante o ensaio. |
-| F11 | Circulação real vs. medidor de vazão: compara a variação da entrada da cold plate e o quanto as células se afastam do fluido. Erro se há sinais de circulação com o medidor sem leitura; aviso se o nome diz CF mas o fluido parece parado. |
+| F11 | Circulação real vs. medidor de vazão: compara a variação da entrada da cold plate e o quanto as células se afastam do fluido. Erro se há sinais de circulação com o medidor sem leitura (F11); aviso se o nome diz CF mas o fluido parece parado (F11b); info nos casos sem CF no nome (F11c/F11d). |
 | B01 | Resíduo dos balanços de energia configurados. |
 
 ## Alinhamento temporal

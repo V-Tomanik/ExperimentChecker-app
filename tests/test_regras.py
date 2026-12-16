@@ -15,8 +15,7 @@ def codes(rep, nivel=None):
 def test_heater_ok_has_no_heater_errors(tmp_tests):
     rep = _rep(tmp_tests, "p101")
     assert "F01" not in codes(rep)
-    f02 = [a for a in rep.alerts if a.codigo == "F02"]
-    assert f02 and f02[0].nivel == "info"          # potência coerente com o duty
+    assert "F02" not in codes(rep)                 # potência coerente com o duty
 
 
 def test_heater_without_response_is_flagged(tmp_tests):
@@ -102,12 +101,12 @@ def test_dead_flow_meter_with_circulation(tmp_path):
 def test_stagnant_fluid_named_with_flow(tmp_path):
     rep = _battery_test(tmp_path, "a302_C1_D1_TA30_TF_CF10", lambda t: -5.0 + 0 * t,
                         lambda t, rise: 25 + 0.02 * rise)       # entrada parada
-    f11 = [a for a in rep.alerts if a.codigo == "F11"]
+    f11 = [a for a in rep.alerts if a.codigo == "F11b"]
     assert f11[0].nivel == "aviso" and "CF=10" in f11[0].detalhe
 
 
 def test_stagnant_fluid_without_flow_in_name(tmp_path):
     rep = _battery_test(tmp_path, "a303_C1_D1_TA30_TF_CF", lambda t: -5.0 + 0 * t,
                         lambda t, rise: 25 + 0.02 * rise)
-    f11 = [a for a in rep.alerts if a.codigo == "F11"]
+    f11 = [a for a in rep.alerts if a.codigo == "F11d"]
     assert f11[0].nivel == "info"

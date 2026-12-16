@@ -1,6 +1,7 @@
 """Define os gráficos do painel (usado pelo app e pelo relatório HTML)."""
 from __future__ import annotations
 
+import fnmatch
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -29,15 +30,11 @@ class Panel:
     band: tuple | None = None   # (nome, y_min, y_max) para faixa sombreada (células)
 
 
-LOOP = ["T_heater_out", "T_valve_in", "T_return", "T_cp_in", "T_cp_out", "T_hx_in", "T_hx_out",
-        "T_tank_in", "T_tank_out", "T_ctrl_ref", "T_amb"]
-
-
 def robust_cells(df, cells, limit_K: float | None = None):
-    """Separa sensores de célula coerentes dos que fogem da mediana (ver regra F07)."""
+    """Separa sensores de célula coerentes dos que fogem da mediana."""
     from . import config
     if limit_K is None:
-        limit_K = float(config.load("rules")["fisica"]["celula_outlier_K"])
+        limit_K = float(config.load("graficos").get("celulas_outlier_K", 5))
     sub = df[cells]
     dev = sub.sub(sub.median(axis=1), axis=0).median()
     good = [c for c in cells if abs(dev[c]) <= limit_K and sub[c].notna().any()]
@@ -51,65 +48,62 @@ def _tr(e, sig, **kw) -> Trace:
     return Trace(name, e.df[sig].to_numpy(dtype=float), info.unit, **kw)
 
 
+def _expand(e, pats) -> list[str]:
+    out = []
+    cols = [c for c in e.df.columns if c != "t_s"]
+    for p in pats or []:
+        if any(ch in str(p) for ch in "*?["):
+            out += sorted(c for c in cols if fnmatch.fnmatchcase(c, p) and c not in out)
+        elif p not in out:
+            out.append(p)
+    return [s for s in out if e.has(s)]
+
+
+def _dashed(sig, pats) -> bool:
+    return any(fnmatch.fnmatchcase(sig, p) for p in pats or [])
+
+
 def build(rep: Report, smooth_s: float = 30.0) -> list[Panel]:
+    from . import config
+    gcfg = config.load("graficos")
     e = rep.ensaio
     panels: list[Panel] = []
-
-    p = Panel("laco", "Temperaturas do laço", "°C")
-    p.traces = [_tr(e, s, dash=(s == "T_amb")) for s in LOOP if e.has(s)]
-    if p.traces:
-        panels.append(p)
-
-    cells = schema.cell_columns(e.df)
-    p = Panel("bateria", "Bateria / tanque", "°C")
-    if len(cells) >= 3:
-        good, bad = robust_cells(e.df, cells)
-        sub = e.df[good].where((e.df[good] > -30) & (e.df[good] < 95))
-        nome = "Células (mín–máx)" + (f", sem {', '.join(c.replace('T_cell_', 'BT') for c in bad)}" if bad else "")
-        p.band = (nome, sub.min(axis=1).to_numpy(), sub.max(axis=1).to_numpy())
-        p.traces.append(Trace("Células (mediana)", sub.median(axis=1).to_numpy(), "°C"))
-    for s in sorted(c for c in e.df.columns if c.startswith("T_plate_")) + \
-            ["T_tank_diag_L", "T_tank_diag_C", "T_tank_diag_P", "T_bat_ctrl"]:
-        if e.has(s):
-            p.traces.append(_tr(e, s, dash=s.startswith("T_plate")))
-    if p.traces or p.band:
-        panels.append(p)
-
-    p = Panel("atuadores", "Atuadores e vazão", "%", y2label="L/min  |  Hz")
-    for s in ("duty_pct", "valve_pct"):
-        if e.has(s):
-            p.traces.append(_tr(e, s))
-    for s in ("flow_lpm", "flow_tank_lpm", "flow_cp_set_lpm", "pump_hz"):
-        if e.has(s):
-            p.traces.append(_tr(e, s, axis="y2", dash=(s in ("pump_hz", "flow_cp_set_lpm"))))
-    if p.traces:
-        panels.append(p)
-
-    p = Panel("calor", f"Trocas de calor (média móvel {smooth_s:.0f} s)", "W", y2label="kJ acumulado")
-    t = e.df["t_s"].to_numpy()
-    for el in rep.elements.values():
-        name = el.label + (" (?)" if el.confirmar else "")
-        p.traces.append(Trace(name, el.Q.to_numpy(dtype=float), "W"))
-        q = np.nan_to_num(el.Q.to_numpy(dtype=float))
-        cum = np.concatenate([[0], np.cumsum(0.5 * (q[1:] + q[:-1]) * np.diff(t))]) / 1000
-        p.traces.append(Trace(f"{name}, energia", cum, "kJ", dash=True, axis="y2"))
-    exp = heat.heater_expected_W(e)
-    if exp is not None and rep.elements:
-        p.traces.append(Trace("Aquecedor: duty × P nominal", heat.smooth(exp, t, smooth_s).to_numpy(), "W", dash=True))
-    for b in rep.balances.values():
-        p.traces.append(Trace(f"Resíduo: {b.label}", b.residual.to_numpy(dtype=float), "W", dash=True))
-    if p.traces:
-        panels.append(p)
-
-    p = Panel("eletrico", "Elétrico", "V", y2label="A  |  %")
-    for s in ("V_mod", "V_pack_orion", "V_source"):
-        if e.has(s):
-            p.traces.append(_tr(e, s))
-    for s in ("I_bat", "soc_pct"):
-        if e.has(s):
-            p.traces.append(_tr(e, s, axis="y2", dash=(s == "soc_pct")))
-    if p.traces:
-        panels.append(p)
+    for spec in gcfg.get("paineis") or []:
+        title = spec.get("titulo", spec.get("chave", ""))
+        if spec.get("calor"):
+            title += f" (média móvel {smooth_s:.0f} s)"
+        p = Panel(spec.get("chave", title), title, spec.get("unidade", ""), y2label=spec.get("unidade_y2", ""))
+        dash = spec.get("tracejado") or []
+        if spec.get("faixa_celulas"):
+            cells = schema.cell_columns(e.df)
+            if len(cells) >= 3:
+                good, bad = robust_cells(e.df, cells, gcfg.get("celulas_outlier_K"))
+                lo, hi = gcfg.get("celulas_faixa_valida", [-1e9, 1e9])
+                sub = e.df[good].where((e.df[good] > lo) & (e.df[good] < hi))
+                nome = "Células (mín–máx)" + (f", sem {', '.join(c.replace('T_cell_', 'BT') for c in bad)}"
+                                              if bad else "")
+                p.band = (nome, sub.min(axis=1).to_numpy(), sub.max(axis=1).to_numpy())
+                p.traces.append(Trace("Células (mediana)", sub.median(axis=1).to_numpy(), "°C"))
+        for s in _expand(e, spec.get("sinais")):
+            p.traces.append(_tr(e, s, dash=_dashed(s, dash)))
+        for s in _expand(e, spec.get("sinais_y2")):
+            p.traces.append(_tr(e, s, axis="y2", dash=_dashed(s, dash)))
+        if spec.get("calor"):
+            t = e.df["t_s"].to_numpy()
+            for el in rep.elements.values():
+                name = el.label + (" (?)" if el.confirmar else "")
+                p.traces.append(Trace(name, el.Q.to_numpy(dtype=float), "W"))
+                q = np.nan_to_num(el.Q.to_numpy(dtype=float))
+                cum = np.concatenate([[0], np.cumsum(0.5 * (q[1:] + q[:-1]) * np.diff(t))]) / 1000
+                p.traces.append(Trace(f"{name}, energia", cum, "kJ", dash=True, axis="y2"))
+            exp = heat.heater_expected_W(e)
+            if exp is not None and rep.elements:
+                p.traces.append(Trace("Aquecedor: duty × P nominal", heat.smooth(exp, t, smooth_s).to_numpy(), "W",
+                                      dash=True))
+            for b in rep.balances.values():
+                p.traces.append(Trace(f"Resíduo: {b.label}", b.residual.to_numpy(dtype=float), "W", dash=True))
+        if p.traces or p.band:
+            panels.append(p)
     return panels
 
 

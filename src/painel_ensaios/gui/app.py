@@ -14,8 +14,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import __version__, checks, config, model, panels, profiles, report, schema
 from .ajuda import help_html
-from .mapeamento import MapeamentoTab
-from .verificacoes import VerificacoesTab
+from .configuracao import ConfigPage
 
 warnings.filterwarnings("ignore")
 pg.setConfigOptions(antialias=False, background="w", foreground="k")
@@ -247,13 +246,21 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # --- interface
     def _build_ui(self):
-        tb = self.addToolBar("principal")
-        tb.setMovable(False)
-        act = lambda txt, fn, tip="": tb.addAction(txt, fn) or None  # noqa: E731
-        act("📂 Abrir pasta…", self.choose_folder)
-        act("🔍 Verificar todos", self.check_all)
-        act("💾 Relatório HTML", self.export_html)
-        act("📊 Resumo Excel", self.export_excel)
+        # ---- área Ensaios: barra própria + lista + abas de resultado
+        page = QtWidgets.QWidget()
+        pl = QtWidgets.QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        tb = QtWidgets.QToolBar("ensaios")
+        tb.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
+        pl.addWidget(tb)
+
+        def act(txt, fn, tip):
+            a = tb.addAction(txt, fn)
+            a.setToolTip(tip)
+        act("📂 Abrir pasta…", self.choose_folder, "Escolhe a pasta com os ensaios (só os nomes são lidos agora)")
+        act("🔍 Verificar todos", self.check_all, "Lê e verifica todos os ensaios da lista")
+        act("💾 Relatório HTML", self.export_html, "Salva gráficos e alertas do ensaio aberto num HTML interativo")
+        act("📊 Resumo Excel", self.export_excel, "Uma linha por ensaio verificado e uma aba com todos os alertas")
         tb.addSeparator()
         self.chk_orion = QtWidgets.QCheckBox("Ler Orion")
         self.chk_orion.setChecked(True)
@@ -261,6 +268,7 @@ class MainWindow(QtWidgets.QMainWindow):
         tb.addWidget(self.chk_orion)
         tb.addWidget(QtWidgets.QLabel("  Média móvel do calor (s): "))
         self.spin_smooth = QtWidgets.QSpinBox(minimum=0, maximum=600, value=30, singleStep=10)
+        self.spin_smooth.setToolTip("Janela da média móvel das potências Q (gráficos, energias e regras). 0 = sem média")
         tb.addWidget(self.spin_smooth)
         self.spin_smooth.editingFinished.connect(self.recompute_current)
         tb.addWidget(QtWidgets.QLabel("  Perfil: "))
@@ -283,9 +291,10 @@ class MainWindow(QtWidgets.QMainWindow):
         m.addAction("Abrir a pasta de configuração", self.open_config_dir)
         m.addAction("Recarregar configuração", self.reload_config)
         m = mb.addMenu("Ajuda")
-        m.addAction("Como usar", lambda: self.tabs.setCurrentWidget(self.help))
+        m.addAction("Guia do app", lambda: self.main.setCurrentWidget(self.help))
 
         split = QtWidgets.QSplitter()
+        pl.addWidget(split, 1)
         left = QtWidgets.QWidget()
         ll = QtWidgets.QVBoxLayout(left)
         ll.setContentsMargins(4, 4, 4, 4)
@@ -327,19 +336,34 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.addTab(self.alert_table, "Alertas")
         self.tabs.addTab(self.summary, "Resumo")
         self.tabs.addTab(self.explorer, "Explorar sinais")
-        self.verif = VerificacoesTab()
-        self.verif.profiles_changed.connect(self._on_profiles_changed)
-        self.mapa = MapeamentoTab()
-        self.mapa.mapping_changed.connect(self._on_mapping_changed)
-        self.help = QtWidgets.QTextBrowser()
-        self.help.setOpenExternalLinks(True)
-        self.tabs.addTab(self.verif, "Verificações")
-        self.tabs.addTab(self.mapa, "Mapeamento")
-        self.tabs.addTab(self.help, "Ajuda")
-        self.tabs.currentChanged.connect(self._on_tab)
+        for i, t in enumerate(["Gráficos empilhados com o mesmo eixo de tempo; faixas = trechos com erro/aviso",
+                               "Lista de alertas; duplo clique leva ao trecho nos gráficos",
+                               "Características, energias, regras avaliadas, arquivos e mapeamento",
+                               "Escolha livre de sinais num gráfico"]):
+            self.tabs.setTabToolTip(i, t)
         split.addWidget(self.tabs)
         split.setSizes([470, 1030])
-        self.setCentralWidget(split)
+
+        # ---- áreas principais
+        self.config = ConfigPage()
+        self.config.profiles_saved.connect(self._on_profiles_changed)
+        self.config.mapping_changed.connect(self._on_mapping_changed)
+        self.config.file_saved.connect(self._on_file_saved)
+        self.help = QtWidgets.QTextBrowser()
+        self.help.setOpenExternalLinks(True)
+        self.help.document().setDocumentMargin(18)
+        self.main = QtWidgets.QTabWidget()
+        self.main.setDocumentMode(True)
+        self.main.setStyleSheet("QTabWidget#main > QTabBar::tab { padding: 8px 22px; font-weight: bold; }")
+        self.main.setObjectName("main")
+        self.main.addTab(page, "🧪  Ensaios")
+        self.main.addTab(self.config, "⚙  Configuração")
+        self.main.addTab(self.help, "❓  Ajuda")
+        self.main.setTabToolTip(0, "Abrir e verificar ensaios: gráficos, alertas, resumo e sinais")
+        self.main.setTabToolTip(1, "Perfis, verificações (regras), mapeamento de colunas e arquivos de configuração")
+        self.main.setTabToolTip(2, "Guia de uso, formatos, tipos de regra e funções das expressões")
+        self.main.currentChanged.connect(self._on_tab)
+        self.setCentralWidget(self.main)
         self.status = self.statusBar()
         self.status.showMessage("Abra a pasta com os ensaios (Pump Tests, DETEBAT Tests, HIL…)")
 
@@ -445,9 +469,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._fill_alerts(rep)
         self.summary.setHtml(self._summary_html(rep))
         self.explorer.set_report(rep)
-        self.verif.set_ensaio(rep.ensaio, float(self.spin_smooth.value()))
-        self.mapa.set_ensaio(rep.ensaio)
-        if self.tabs.currentWidget() is self.help:
+        self.config.set_ensaio(rep.ensaio, float(self.spin_smooth.value()))
+        if self.main.currentWidget() is self.help:
             self._refresh_help()
         e = rep.ensaio
         self.status.showMessage(f"{e.name}: {len(e.df)} amostras, lido em {e.load_seconds:.1f} s", 8000)
@@ -504,8 +527,23 @@ class MainWindow(QtWidgets.QMainWindow):
         if cur is not None:
             self._run([cur], show=True)
 
+    def _on_file_saved(self, name):
+        config.reload()
+        if name == "leitura":
+            last = self.settings.value("ultima_pasta")
+            if last and Path(last).is_dir():
+                cur = self.current.ensaio.ref if self.current is not None else None
+                self.open_folder(Path(last))
+                if cur is not None:
+                    self._run([r for r in self.refs if r.key == cur.key] or [cur], show=True)
+        elif name == "graficos":
+            if self.current is not None:
+                self.show_report(self.current)
+        else:
+            self._on_mapping_changed()
+
     def _on_tab(self, _i):
-        if self.tabs.currentWidget() is self.help:
+        if self.main.currentWidget() is self.help:
             self._refresh_help()
 
     def _refresh_help(self):
@@ -533,8 +571,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def reload_config(self):
         config.reload()
         self._fill_profile_combo()
-        self.verif.reload_profiles()
-        self.mapa.refresh_saved()
+        self.config.reload_all()
         self._on_mapping_changed()
 
     def _fill_alerts(self, rep):
@@ -555,6 +592,7 @@ class MainWindow(QtWidgets.QMainWindow):
         a = self.current.alerts[row]
         if a.t_ini is None:
             return
+        self.main.setCurrentIndex(0)
         self.tabs.setCurrentWidget(self.stack)
         self.stack.zoom(a.t_ini / 60, (a.t_fim or a.t_ini) / 60)
 
@@ -612,9 +650,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status.showMessage(f"Resumo salvo em {f}", 8000)
 
     def closeEvent(self, ev):
-        if self.verif.dirty:
+        if self.config.dirty:
             r = QtWidgets.QMessageBox.question(
-                self, "Perfil não salvo", f"O perfil '{self.verif.prof.nome}' tem mudanças não salvas. Sair assim mesmo?")
+                self, "Perfil não salvo",
+                f"O perfil '{self.config.session.prof.nome}' tem mudanças não salvas. Sair assim mesmo?")
             if r != QtWidgets.QMessageBox.Yes:
                 ev.ignore()
                 return

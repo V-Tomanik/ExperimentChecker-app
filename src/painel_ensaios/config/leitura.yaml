@@ -1,0 +1,66 @@
+# Leitura dos ensaios: o que é um ensaio, papel de cada arquivo, leitura do
+# nome e tipos de ensaio. Os formatos (LabVIEW, Keysight, Orion, Cinergia,
+# .mat) são reconhecidos pelo conteúdo; aqui fica o resto.
+
+fuso_horario: Europe/Madrid      # horário dos arquivos (o Orion .mat grava em UTC)
+
+# Uma pasta cujo nome casa com isto é UM ensaio (expressão regular).
+# Fora dessas pastas, cada arquivo de dados "principal" é um ensaio (ex. HIL_v2).
+pasta_ensaio: '^[ap]\d{2,3}(\b|_|$)'
+pastas_ignoradas: 'photo|camera|original|_ir$|^\d{6}_ir|^ir$|__pycache__|^\.'
+extensoes: [.csv, .mat, .txt]
+profundidade_max: 6
+
+# Papel de cada arquivo pelo nome (expressão regular, sem maiúsculas/minúsculas).
+# O primeiro que casar vale; o que não casar é "principal".
+# Papéis: principal, logger, orion, orion_erro, fonte, ignorar.
+papeis:
+  - {papel: ignorar, nome: 'labview_raw'}
+  - {papel: orion_erro, nome: 'error'}
+  - {papel: orion, nome: 'orion'}
+  - {papel: fonte, nome: 'source'}
+  - {papel: ignorar, nome: 'system_inputs|^current|^u_|indexmap|^ctg'}
+  - {papel: logger, nome: 'logger', exceto: 'labview'}
+
+# Leitura do nome do ensaio (ex. a020_C0.3_D0.3_TA30_TF_CF).
+nome_ensaio:
+  series:                         # primeira letra + número
+    a: DETEBAT
+    p: Pump Tests
+  parametros:                     # tokens reconhecidos e o que significam
+    C: C-rate de carga
+    D: C-rate de descarga
+    TA: T ambiente (°C)
+    TF: T do fluido controlada (°C)
+    CF: Vazão (L/min)
+    CT: T do chiller (°C)
+    B: Bateria (1) ou bypass (0)
+    VF: Vazão (L/min)
+    H: H
+    V: V
+    CV: CV
+    CR: CR
+  # com_bateria: B1 = sim, B0 = não; sem B, vale o padrão da série
+  bateria_parametro: B
+  bateria_por_serie:
+    DETEBAT: true
+
+# Tipo do ensaio: o primeiro que casar vale. Condições:
+#   tem_algum_sinal: [..]  formato: [labview, legacy, logger, mat]
+tipos_ensaio:
+  - {tipo: hil, tem_algum_sinal: [T_tank_in, T_tank_out]}
+  - {tipo: legacy, formato: [legacy]}
+  - {tipo: logger, formato: [logger]}
+  - {tipo: labview}
+
+# Arquivos auxiliares: que sinais trazem e como alinhar no tempo
+# (correlação das variações de "referencia" no principal com "auxiliar" no auxiliar).
+auxiliares:
+  orion: {sinais: [I_bat, soc_pct, V_pack_orion, orion_errors], referencia: V_mod, auxiliar: V_pack_orion}
+  fonte: {sinais: [V_source, I_source, P_source], referencia: V_mod, auxiliar: V_source}
+  labview_antigo: {sinais: [duty_pct, valve_pct], referencia: flow_lpm, auxiliar: flow_lpm}
+sincronizacao:
+  janela_s: 600            # busca do atraso em ±janela quando o relógio é aproximado
+  razao_pico_min: 1.5      # pico de correlação mínimo para aceitar o atraso
+# Se não houver corrente da bateria, usar a da fonte Cinergia
+corrente_bateria_de: I_source

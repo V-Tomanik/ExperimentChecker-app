@@ -17,7 +17,7 @@ from pathlib import Path
 import yaml
 
 PKG_CONFIG = Path(__file__).resolve().parent / "config"
-FILES = ("signals", "thermal", "rules")
+FILES = ("signals", "thermal", "leitura", "graficos")
 DEFAULT_USER_DIR = Path.home() / ".painel_ensaios"
 _USER_DIR: Path | None = None
 

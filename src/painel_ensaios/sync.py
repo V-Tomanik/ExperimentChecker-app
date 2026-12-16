@@ -20,7 +20,9 @@ class SyncResult:
 
     @property
     def reliable(self) -> bool:
-        return self.method.startswith("relogio") or (self.method == "correlacao" and self.peak_ratio >= 1.5)
+        from . import config
+        thr = float((config.load("leitura").get("sincronizacao") or {}).get("razao_pico_min", 1.5))
+        return self.method.startswith("relogio") or (self.method == "correlacao" and self.peak_ratio >= thr)
 
 
 def _grid(t, v, dt):

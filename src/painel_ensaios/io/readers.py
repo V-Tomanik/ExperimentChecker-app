@@ -242,7 +242,9 @@ def read_mat(path: Path) -> RawTable:
         times = df.pop("Time")
         if times.dt.tz is None:
             times = times.dt.tz_localize("UTC")
-        times = times.dt.tz_convert(LOCAL_TZ).dt.tz_localize(None)
+        from .. import config
+        tz = config.load("leitura").get("fuso_horario", LOCAL_TZ)
+        times = times.dt.tz_convert(tz).dt.tz_localize(None)
         t0 = times.dropna().iloc[0].to_pydatetime() if times.notna().any() else None
         df["t_s"] = (times - times.dropna().iloc[0]).dt.total_seconds()
     else:

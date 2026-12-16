@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from painel_ensaios import checks, config, expr, mapping, model, profiles, userrules
+from painel_ensaios import checks, config, expr, mapping, model, profiles, rules
 
 
 def _load(tmp_tests, name):
@@ -34,29 +34,60 @@ def test_expression_evaluates(tmp_tests):
 
 
 # ------------------------------------------------------------------ perfis
-def test_default_profile_runs_all_builtins(tmp_tests):
+def _rule(p, rid):
+    return next(r for r in p.regras if r["id"] == rid)
+
+
+def test_default_profile_runs_all_rules(tmp_tests):
     rep = checks.run(_load(tmp_tests, "p101"))
     assert rep.perfil == "Padrão"
     assert {r.codigo for r in rep.runs} >= {"Q01", "F01", "F11", "B01"}
-    assert not any(r.origem == "usuario" for r in rep.runs)   # exemplos vêm desligados
+    assert not {"U01", "U02"} & {r.codigo for r in rep.runs}   # exemplos vêm desligados
+
+
+def test_no_rules_in_code():
+    """Sem perfil não há verificação: nenhuma regra está no programa."""
+    import inspect
+    src = inspect.getsource(checks)
+    assert "def check_" not in src and "BUILTIN" not in src
+    p = profiles.Profile({"nome": "Vazio", "regras": []}, None, False, [])
 
 
 def test_profile_disables_rule_and_changes_level(tmp_tests):
     e = _load(tmp_tests, "p102")
     p = profiles.default().copy("Teste")
-    p.embutidas["F01"] = {"nivel": "info"}
-    p.embutidas["Q02"] = {"ativa": False}
+    _rule(p, "F01")["nivel"] = "info"
+    _rule(p, "Q02")["ativa"] = False
     rep = checks.run(e, perfil=p)
     f01 = [a for a in rep.alerts if a.codigo == "F01"]
     assert f01 and all(a.nivel == "info" for a in f01)
     assert "Q02" not in {r.codigo for r in rep.runs}
 
 
-def test_profile_limits_override(tmp_tests):
+def test_profile_parameter_override(tmp_tests):
     e = _load(tmp_tests, "p102")
     p = profiles.default().copy("Limites")
-    p.data["limites"] = {"fisica": {"duty_min_pct": 101}}     # aquecedor nunca "ligado"
+    p.data["parametros"]["duty_min_pct"] = 101     # aquecedor nunca "ligado"
     assert "F01" not in codes(checks.run(e, perfil=p))
+    assert "F01" in codes(checks.run(e, perfil=profiles.default()))
+
+
+def test_trechos_and_para_cada(tmp_tests):
+    e = _load(tmp_tests, "p102")
+    p = profiles.default().copy("Tipos")
+    p.data["regras"] = [
+        {"id": "U20", "nome": "Aquecedor sem resposta", "tipo": "trechos", "nivel": "erro",
+         "quando": "aquecedor_ligado", "duracao_s": 120, "exigir": "maior(dT_aquecedor) > 0.5", "um_alerta": True},
+        {"id": "U21", "nome": "{rotulo} acima de 200", "tipo": "faixa", "nivel": "aviso",
+         "para_cada": "T_*", "valor": "x", "max": 200},
+        {"id": "U22", "nome": "Ensaio curto", "tipo": "ensaio", "nivel": "info", "exigir": "duracao_ensaio > 1e9"},
+    ]
+    assert profiles.validate(p.data) == []
+    rep = checks.run(e, perfil=p)
+    c = codes(rep)
+    assert "U20" in c and "U22" in c and "U21" not in c
+    assert len([a for a in rep.alerts if a.codigo == "U20"]) == 1
+    assert "U20" not in codes(checks.run(_load(tmp_tests, "p101"), perfil=p))
 
 
 def test_user_rules_all_types(tmp_tests):
@@ -83,9 +114,13 @@ def test_user_rules_all_types(tmp_tests):
 
 
 def test_validation_messages():
-    errs = userrules.validate({"id": "U1", "nome": "x", "tipo": "faixa", "nivel": "aviso", "valor": "a +"})
-    assert errs and "sintaxe" in errs[0]
-    assert userrules.validate({"tipo": "outro"})
+    errs = rules.validate({"id": "U1", "nome": "x", "tipo": "faixa", "nivel": "aviso", "valor": "a +"})
+    assert errs and "sintaxe" in " ".join(errs)
+    assert rules.validate({"tipo": "outro"})
+    for tipo in rules.TIPOS:                      # todo campo tem ajuda (tooltip)
+        assert rules.TIPOS[tipo]["descricao"]
+        for f in rules.fields(tipo):
+            assert rules.help_of(tipo, f[0])
 
 
 def test_profile_save_import_and_auto_select(tmp_tests, tmp_path):

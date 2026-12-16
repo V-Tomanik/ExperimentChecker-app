@@ -16,40 +16,55 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import schema, sync
+from . import config, schema, sync
 from .io import readers
 
-TEST_DIR = re.compile(r"^[ap]\d{2,3}(\b|_|$)", re.I)
-SKIP_DIRS = re.compile(r"photo|camera|original|_ir$|^\d{6}_ir|^ir$|__pycache__|^\.", re.I)
-DATA_EXT = {".csv", ".mat", ".txt"}
+
+def _cfg() -> dict:
+    return config.load("leitura")
+
+
+def _test_dir():
+    return re.compile(_cfg().get("pasta_ensaio", r"^[ap]\d{2,3}(\b|_|$)"), re.I)
+
+
+def _skip_dirs():
+    return re.compile(_cfg().get("pastas_ignoradas", r"^\."), re.I)
+
+
+def _exts() -> set[str]:
+    return {x.lower() for x in _cfg().get("extensoes", [".csv", ".mat", ".txt"])}
 
 
 # ------------------------------------------------------------------ meta
 def parse_name(name: str) -> dict:
     """Extrai as especificações do nome da pasta (ex. a020_C0.3_D0.3_TA30_TF_CF)."""
+    cfg = _cfg().get("nome_ensaio") or {}
     meta: dict = {}
-    m = re.match(r"^([ap])(\d+)", name, re.I)
-    if m:
-        meta["serie"] = {"a": "DETEBAT", "p": "Pump Tests"}[m.group(1).lower()]
+    series = {str(k).lower(): v for k, v in (cfg.get("series") or {}).items()}
+    m = re.match(r"^([A-Za-z])(\d+)", name)
+    if m and m.group(1).lower() in series:
+        meta["serie"] = series[m.group(1).lower()]
         meta["numero"] = int(m.group(2))
-    for tok in re.split(r"[_\s]+", name):
-        mm = re.fullmatch(r"(TA|TF|CF|CT|VF|C|D|B|H|V|CV|CR)([\d.\-]*)", tok, re.I)
-        if not mm:
-            continue
-        key, val = mm.group(1).upper(), mm.group(2)
-        meta[key] = val if val else None
-    if "B" in meta:
-        meta["com_bateria"] = meta["B"] == "1"
-    elif meta.get("serie") == "DETEBAT":
-        meta["com_bateria"] = True
+    keys = sorted((cfg.get("parametros") or {}), key=len, reverse=True)
+    if keys:
+        tok_re = re.compile(r"(" + "|".join(map(re.escape, keys)) + r")([\d.\-]*)", re.I)
+        for tok in re.split(r"[_\s]+", name):
+            mm = tok_re.fullmatch(tok)
+            if not mm:
+                continue
+            key, val = mm.group(1).upper(), mm.group(2)
+            meta[key] = val if val else None
+    bp = cfg.get("bateria_parametro", "B")
+    if bp in meta:
+        meta["com_bateria"] = meta[bp] == "1"
+    elif meta.get("serie") in (cfg.get("bateria_por_serie") or {}):
+        meta["com_bateria"] = bool(cfg["bateria_por_serie"][meta["serie"]])
     return meta
 
 
-DESCR = {
-    "C": "C-rate de carga", "D": "C-rate de descarga", "TA": "T ambiente (°C)",
-    "TF": "T do fluido controlada (°C)", "CF": "Vazão (L/min)", "CT": "T do chiller (°C)",
-    "B": "Bateria (1) ou bypass (0)", "VF": "Vazão (L/min)",
-}
+def descr() -> dict:
+    return dict((_cfg().get("nome_ensaio") or {}).get("parametros") or {})
 
 
 # ------------------------------------------------------------------ descoberta
@@ -66,31 +81,29 @@ class TestRef:
 
 def _data_files(folder: Path) -> list[Path]:
     try:
-        return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in DATA_EXT)
+        ext = _exts()
+        return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in ext)
     except OSError:
         return []
 
 
+_PAPEL = {"principal": "primary", "logger": "logger", "orion": "orion", "orion_erro": "orion_error",
+          "fonte": "source", "ignorar": "skip"}
+
+
 def _role_by_name(p: Path) -> str:
     n = p.name.lower()
-    if "labview_raw" in n:
-        return "skip"
-    if "error" in n:
-        return "orion_error"
-    if "orion" in n:
-        return "orion"
-    if "source" in n:
-        return "source"
-    if re.search(r"system_inputs|^current|^u_|indexmap|^ctg", n):
-        return "skip"
-    if "logger" in n and "labview" not in n:
-        return "logger"
+    for r in _cfg().get("papeis") or []:
+        if re.search(r["nome"], n, re.I) and not (r.get("exceto") and re.search(r["exceto"], n, re.I)):
+            return _PAPEL.get(r.get("papel", "principal"), "primary")
     return "primary"
 
 
-def discover(root: Path, max_depth: int = 6) -> list[TestRef]:
+def discover(root: Path, max_depth: int | None = None) -> list[TestRef]:
     root = Path(root)
     tests: list[TestRef] = []
+    TEST_DIR, SKIP_DIRS = _test_dir(), _skip_dirs()
+    max_depth = int(_cfg().get("profundidade_max", 6)) if max_depth is None else max_depth
 
     def walk(folder: Path, depth: int):
         if depth > max_depth:
@@ -226,15 +239,7 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
         if e.t0 is not None:
             e.t0_estimated = True
             e.notes.append(f"Início estimado pela data de modificação do arquivo ({e.t0:%Y-%m-%d %H:%M})")
-    cols = set(e.df.columns)
-    if {"T_tank_in", "T_tank_out"} & cols:
-        e.family = "hil"
-    elif raw.kind == "legacy" or "resSensor" in raw.df:
-        e.family = "legacy"
-    elif raw.kind == "logger":
-        e.family = "logger"
-    else:
-        e.family = "labview"
+    e.family = classify(e, raw)
     if kind == "mat" and e.family == "labview" and raw.kind == "mat":
         e.notes.append("Dados lidos do .mat (sem CSV equivalente)")
     if e.family == "logger":
@@ -246,8 +251,7 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
             lc = schema.canonicalize(lraw.df, ref.name)
             e.columns += [dict(fonte=legacy_aux[0].name, **r) for r in lc.columns]
             lt0 = mtime_start(legacy_aux[0], float(lc.df["t_s"].iloc[-1]))
-            _merge_aux(e, lc.df, lt0, "labview antigo", ["duty_pct", "valve_pct"],
-                       ref_sig="flow_lpm", aux_sig="flow_lpm", aux_estimated=True)
+            _merge_aux(e, lc.df, lt0, "labview antigo", **_aux("labview_antigo"), aux_estimated=True)
             e.sources["labview antigo"] = legacy_aux[0]
             e.family = "labview"
             e.notes = [n for n in e.notes if not n.startswith("Só há o logger")]
@@ -269,8 +273,7 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
             oraw = readers.read_mat(orion[0]) if orion[1] == "mat" else readers.read_orion(orion[0])
             oc = schema.canonicalize(oraw.df, ref.name)
             e.columns += [dict(fonte=orion[0].name, **r) for r in oc.columns]
-            _merge_aux(e, oc.df, oraw.t0, "orion", ["I_bat", "soc_pct", "V_pack_orion", "orion_errors"],
-                       ref_sig="V_mod", aux_sig="V_pack_orion")
+            _merge_aux(e, oc.df, oraw.t0, "orion", **_aux("orion"))
             e.sources["orion"] = orion[0]
         except Exception as ex:  # noqa: BLE001 - mostra o problema sem derrubar o ensaio
             e.notes.append(f"Falha ao ler o Orion ({orion[0].name}): {ex}")
@@ -289,24 +292,46 @@ def load(ref: TestRef, with_orion: bool = True, progress=None) -> Ensaio:
                     t0_src += timedelta(days=1)
             sc = schema.canonicalize(sdf.drop(columns=["tod_s", "source_mode"], errors="ignore"), ref.name)
             e.columns += [dict(fonte=src[0].name, **r) for r in sc.columns]
-            _merge_aux(e, sc.df, t0_src, "fonte", ["V_source", "I_source", "P_source"],
-                       ref_sig="V_mod", aux_sig="V_source")
+            _merge_aux(e, sc.df, t0_src, "fonte", **_aux("fonte"))
             e.sources["fonte"] = src[0]
         except Exception as ex:  # noqa: BLE001
             e.notes.append(f"Falha ao ler a fonte ({src[0].name}): {ex}")
 
-    if "I_bat" not in e.df and "I_source" in e.df:
-        e.df["I_bat"] = e.df["I_source"]
-        e.notes.append("Corrente da bateria tomada da fonte Cinergia")
+    alt = _cfg().get("corrente_bateria_de")
+    if alt and "I_bat" not in e.df and alt in e.df:
+        e.df["I_bat"] = e.df[alt]
+        e.notes.append(f"Corrente da bateria tomada de {alt}")
     e.load_seconds = time.time() - t_start
     return e
+
+
+def classify(e: Ensaio, raw) -> str:
+    """Tipo do ensaio conforme leitura.yaml (primeira regra que casar)."""
+    cols = set(e.df.columns)
+    kind = "legacy" if (raw.kind == "legacy" or "resSensor" in raw.df) else raw.kind
+    for r in _cfg().get("tipos_ensaio") or []:
+        sig = r.get("tem_algum_sinal")
+        if sig and not (set(sig) & cols):
+            continue
+        fmt = r.get("formato")
+        if fmt and kind not in fmt:
+            continue
+        return str(r["tipo"])
+    return "labview"
+
+
+def _aux(name: str) -> dict:
+    a = (_cfg().get("auxiliares") or {}).get(name) or {}
+    return dict(cols=list(a.get("sinais") or []), ref_sig=a.get("referencia", "V_mod"),
+                aux_sig=a.get("auxiliar", "V_pack_orion"))
 
 
 def mtime_start(path: Path, duration_s: float) -> datetime | None:
     """Início estimado = hora de modificação do arquivo (fim da gravação) − duração."""
     try:
         from zoneinfo import ZoneInfo
-        end = datetime.fromtimestamp(path.stat().st_mtime, ZoneInfo(readers.LOCAL_TZ)).replace(tzinfo=None)
+        tz = _cfg().get("fuso_horario", readers.LOCAL_TZ)
+        end = datetime.fromtimestamp(path.stat().st_mtime, ZoneInfo(tz)).replace(tzinfo=None)
         return end - timedelta(seconds=duration_s)
     except Exception:  # noqa: BLE001
         return None
@@ -318,9 +343,10 @@ def _merge_aux(e: Ensaio, aux: pd.DataFrame, aux_t0, label: str, cols: list[str]
         res = sync.SyncResult((aux_t0 - e.t0).total_seconds(), float("nan"), "relogio")
         if (e.t0_estimated or aux_estimated) and e.has(ref_sig) and aux_sig in aux and aux[aux_sig].notna().any():
             # relógio aproximado: refina pela tensão numa janela de ±10 min
+            sc = _cfg().get("sincronizacao") or {}
             ref = sync.xcorr_offset(e.df["t_s"], e.df[ref_sig], aux["t_s"], aux[aux_sig],
-                                    center_s=res.offset_s, max_shift_s=600)
-            if ref.method == "correlacao" and ref.peak_ratio >= 1.5:
+                                    center_s=res.offset_s, max_shift_s=float(sc.get("janela_s", 600)))
+            if ref.method == "correlacao" and ref.peak_ratio >= float(sc.get("razao_pico_min", 1.5)):
                 res = sync.SyncResult(ref.offset_s, ref.corr, "relogio+correlacao", ref.peak_ratio)
     elif e.has(ref_sig) and aux_sig in aux and aux[aux_sig].notna().any():
         res = sync.xcorr_offset(e.df["t_s"], e.df[ref_sig], aux["t_s"], aux[aux_sig])

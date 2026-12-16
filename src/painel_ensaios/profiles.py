@@ -1,8 +1,9 @@
-"""Perfis de verificação: quais regras rodam, com que limites e nível.
+"""Perfis de verificação: TODAS as regras e limites vêm daqui.
 
-Um perfil é um arquivo YAML. O app traz o perfil "Padrão"; os perfis do
-usuário ficam em ``<pasta de configuração>/perfis/*.yaml`` e podem ser
-criados no app, importados ou exportados para outras pessoas.
+Um perfil é um arquivo YAML. O app traz o perfil "Padrão"
+(config/perfis/padrao.yaml); os perfis do usuário ficam em
+``<pasta de configuração>/perfis/*.yaml`` e podem ser criados no app,
+importados ou exportados.
 
 Formato::
 
@@ -10,16 +11,13 @@ Formato::
     descricao: ensaios do tanque emulador
     aplica_a:
       ensaios: ["r*", "T*"]     # padrões do nome do ensaio
-      tipos: [labview]          # labview, legacy, logger, hil (vazio = todos)
+      tipos: [labview]          # tipos de ensaio (vazio = todos)
     prioridade: 10              # maior vence quando dois perfis servem
-    limites:                    # sobrepõe config/rules.yaml (só o que mudar)
-      fisica: {duty_min_pct: 5}
-    sinais_esperados:           # regra Q01, por tipo de ensaio
-      labview: [duty_pct, flow_lpm, T_heater_out]
-    embutidas:                  # regras do programa
-      F09: {ativa: false}
-      Q08: {nivel: info}
-    regras:                     # regras criadas no app (ver userrules.py)
+    parametros:                 # limites com nome, usados nas expressões
+      vazao_min_lpm: 0.3
+    variaveis:                  # expressões com nome, reutilizáveis
+      aquecedor_ligado: duty_pct >= 10 e flow_lpm >= vazao_min_lpm
+    regras:                     # ver rules.py (tipos) e a aba Ajuda
       - {id: U01, nome: ..., tipo: faixa, valor: T_heater_out, max: 70, nivel: erro}
     calor:                      # opcional: sobrepõe elementos/balanços do thermal.yaml
       elements: {...}
@@ -32,7 +30,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import config, userrules
+from . import config, expr, rules
 
 PKG_DIR = config.PKG_CONFIG / "perfis"
 SUBDIR = "perfis"
@@ -68,11 +66,18 @@ class Profile:
         return self.data.setdefault("regras", []) or []
 
     @property
-    def embutidas(self) -> dict:
-        e = self.data.get("embutidas")
-        if not isinstance(e, dict):
-            e = self.data["embutidas"] = {}
-        return e
+    def parametros(self) -> dict:
+        p = self.data.get("parametros")
+        if not isinstance(p, dict):
+            p = self.data["parametros"] = {}
+        return p
+
+    @property
+    def variaveis(self) -> dict:
+        v = self.data.get("variaveis")
+        if not isinstance(v, dict):
+            v = self.data["variaveis"] = {}
+        return v
 
     def matches(self, name: str, family: str) -> bool:
         ap = self.data.get("aplica_a") or {}
@@ -81,13 +86,6 @@ class Profile:
         if tipos and family not in tipos:
             return False
         return any(fnmatch.fnmatch(name.lower(), str(p).lower()) for p in pats)
-
-    def builtin_setting(self, code: str) -> dict:
-        s = self.embutidas.get(code) or {}
-        return s if isinstance(s, dict) else {"ativa": bool(s)}
-
-    def limits(self) -> dict:
-        return config.deep_merge(config.load("rules"), self.data.get("limites") or {})
 
     def thermal(self) -> dict:
         return config.deep_merge(config.load("thermal"), self.data.get("calor") or {})
@@ -111,14 +109,34 @@ def validate(data: dict) -> list[str]:
             errs.append(f"regra {i}: formato inválido")
             continue
         ids.append(r.get("id"))
-        errs += [f"regra {r.get('id', i)}: {m}" for m in userrules.validate(r)]
+        errs += [f"regra {r.get('id', i)}: {m}" for m in rules.validate(r)]
     dup = {x for x in ids if ids.count(x) > 1}
     if dup:
         errs.append(f"códigos repetidos: {', '.join(map(str, dup))}")
-    for k in ("limites", "embutidas", "sinais_esperados", "calor", "aplica_a"):
+    for k, v in (data.get("parametros") or {}).items():
+        if not _ident(k):
+            errs.append(f"parâmetro com nome inválido: {k!r}")
+        elif not isinstance(v, (int, float)) or isinstance(v, bool):
+            try:
+                expr.parse(v)
+            except expr.ExprError as ex:
+                errs.append(f"parâmetro {k}: {ex}")
+    for k, v in (data.get("variaveis") or {}).items():
+        if not _ident(k):
+            errs.append(f"variável com nome inválido: {k!r}")
+            continue
+        try:
+            expr.parse(v)
+        except expr.ExprError as ex:
+            errs.append(f"variável {k}: {ex}")
+    for k in ("parametros", "variaveis", "calor", "aplica_a"):
         if k in data and data[k] is not None and not isinstance(data[k], dict):
             errs.append(f"'{k}' deve ser um dicionário")
     return errs
+
+
+def _ident(k) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(k)))
 
 
 def _read(path: Path, builtin: bool) -> Profile:
@@ -190,7 +208,7 @@ def save(p: Profile) -> Path:
 
 def delete(p: Profile) -> None:
     if p.builtin or p.path is None:
-        raise ValueError("o perfil Padrão não pode ser apagado (crie uma cópia e edite)")
+        raise ValueError("o perfil que vem com o app não pode ser apagado (crie uma cópia e edite)")
     p.path.unlink()
 
 

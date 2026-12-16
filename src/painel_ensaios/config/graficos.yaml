@@ -1,0 +1,42 @@
+# Gráficos da aba Ensaios e do relatório HTML, de cima para baixo.
+# sinais / sinais_y2: nomes de sinais (aceitam * e ?), no eixo esquerdo / direito.
+# tracejado: sinais desenhados com linha tracejada.
+# faixa_celulas: desenha a faixa mín–máx e a mediana das células.
+# calor: desenha os elementos de calor (W), a energia acumulada (kJ, eixo direito),
+#        duty × potência nominal e os resíduos dos balanços.
+
+celulas_outlier_K: 5            # a faixa das células ignora sensores que fogem mais que isto da mediana
+celulas_faixa_valida: [-30, 95] # valores fora disto não entram na faixa
+
+paineis:
+  - chave: laco
+    titulo: Temperaturas do laço
+    unidade: °C
+    sinais: [T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out, T_hx_in, T_hx_out, T_tank_in, T_tank_out,
+             T_ctrl_ref, T_amb]
+    tracejado: [T_amb]
+  - chave: bateria
+    titulo: Bateria / tanque
+    unidade: °C
+    faixa_celulas: true
+    sinais: ["T_plate_*", T_tank_diag_L, T_tank_diag_C, T_tank_diag_P, T_bat_ctrl]
+    tracejado: ["T_plate_*"]
+  - chave: atuadores
+    titulo: Atuadores e vazão
+    unidade: "%"
+    sinais: [duty_pct, valve_pct]
+    unidade_y2: "L/min  |  Hz"
+    sinais_y2: [flow_lpm, flow_tank_lpm, flow_cp_set_lpm, pump_hz]
+    tracejado: [pump_hz, flow_cp_set_lpm]
+  - chave: calor
+    titulo: Trocas de calor
+    unidade: W
+    unidade_y2: kJ acumulado
+    calor: true
+  - chave: eletrico
+    titulo: Elétrico
+    unidade: V
+    sinais: [V_mod, V_pack_orion, V_source]
+    unidade_y2: "A  |  %"
+    sinais_y2: [I_bat, soc_pct]
+    tracejado: [soc_pct]
