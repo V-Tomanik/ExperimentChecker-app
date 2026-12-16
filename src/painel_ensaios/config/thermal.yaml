@@ -1,0 +1,61 @@
+# Propriedades do fluido e elementos de troca de calor.
+
+fluid:
+  name: Etilenoglicol 50% / água 50%
+  # Tabela aproximada (ASHRAE, 50% em volume). Edite se tiver valores medidos.
+  # Para usar valores constantes, preencha rho_const / cp_const (ex. 1060 e 3260,
+  # os valores usados nos scripts MATLAB do HIL).
+  T_C:   [-10,   0,   10,   20,   30,   40,   50,   60,   80]
+  rho:   [1084, 1078, 1074, 1069, 1064, 1058, 1053, 1046, 1032]   # kg/m3
+  cp:    [3200, 3240, 3280, 3320, 3360, 3400, 3440, 3480, 3560]   # J/(kg K)
+  rho_const: null
+  cp_const: null
+
+heater:
+  nominal_W: 1000
+
+# Elementos: Q = m_dot * cp * (T_out - T_in)  -> calor GANHO pelo fluido [W].
+# Um elemento só é calculado se o ensaio tiver os três sinais.
+# "familias" limita a quais tipos de ensaio o elemento se aplica.
+elements:
+  heater:
+    label: Aquecedor
+    T_in: T_return        # confirmar: qual sensor mede a entrada do aquecedor?
+    T_out: T_heater_out
+    flow: flow_lpm
+    familias: [labview, legacy]
+    confirmar: true
+  cold_plate:
+    label: Cold plate (bateria -> fluido)
+    T_in: T_cp_in
+    T_out: T_cp_out
+    flow: flow_lpm
+    familias: [labview, logger]
+    so_com_bateria: true   # ignora em ensaios B0 (bypass)
+  hil_heater:
+    label: Aquecedor (HIL)
+    T_in: T_return
+    T_out: T_heater_out
+    flow: flow_lpm
+    familias: [hil]
+    confirmar: true
+  hil_cold_plate:
+    label: Cold plate (HIL)
+    T_in: T_cp_in
+    T_out: T_cp_out
+    flow: flow_lpm
+    familias: [hil]
+  hil_tank:
+    label: Tanque (lado HRS)
+    T_in: T_tank_in
+    T_out: T_tank_out
+    flow: flow_tank_lpm
+    familias: [hil]
+
+# Balanços: soma de elementos com sinal (+1/-1). O resíduo esperado é ~0,
+# a menos das perdas para o ambiente e da energia armazenada.
+balances:
+  hil_interface:
+    label: Interface cold plate <-> tanque (HIL)
+    terms: {hil_cold_plate: 1, hil_tank: 1}
+    familias: [hil]

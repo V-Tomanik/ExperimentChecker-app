@@ -1,0 +1,226 @@
+# Esquema único de sinais do painel.
+#
+# Cada sinal canônico tem: rótulo (para os gráficos), unidade, grupo e a lista
+# de aliases, ou seja, os nomes de coluna que aparecem nos arquivos.
+# Quando aparecer um nome novo num ensaio, basta acrescentá-lo em "aliases".
+# A comparação ignora maiúsculas/minúsculas, espaços, "_" e "()".
+#
+# "confirmar: true" marca mapeamentos que ainda são palpites.
+
+signals:
+  # ---------------- Atuadores ----------------
+  duty_pct:
+    label: Duty cycle do aquecedor
+    unit: "%"
+    group: atuadores
+    aliases: [DutyC_Res, DutyCycle, resControl, ResistorDemand]
+  duty_period_s:
+    label: Período do PWM
+    unit: s
+    group: atuadores
+    aliases: [Periodo_Res]
+  valve_pct:
+    label: Válvula de troca do chiller
+    unit: "%"
+    group: atuadores
+    aliases: [Valve_Refrig, ValveControl, valveControl]
+  pump_hz:
+    label: Frequência da bomba
+    unit: Hz
+    group: atuadores
+    aliases: [FreqMotor]
+  control_input:
+    label: Entrada de controle
+    unit: "-"
+    group: atuadores
+    aliases: [Control_Input]
+  chiller_setpoint_C:
+    label: Setpoint do chiller
+    unit: °C
+    group: atuadores
+    aliases: [SetTempChiller]
+  chiller_command:
+    label: Comando do chiller
+    unit: "-"
+    group: atuadores
+    aliases: [CommandChiller]
+
+  # ---------------- Vazões ----------------
+  flow_lpm:
+    label: Vazão do laço principal (no HIL, coolant da cold plate)
+    unit: L/min
+    group: vazao
+    aliases: [CAUDAL_VOLUM, CAUDAL_VOLUMETRICO, CAUDAL_VOLUMET, FlowRead, flowSensor]
+  flow_tank_lpm:
+    label: Vazão no tanque (lado HRS no HIL)
+    unit: L/min
+    group: vazao
+    aliases: [FlowInTank]
+  flow_cp_set_lpm:
+    label: Vazão comandada na cold plate
+    unit: L/min
+    group: vazao
+    confirmar: true
+    aliases: [FlowControlColdPlate]
+
+  # ---------------- Temperaturas do laço ----------------
+  T_heater_out:
+    label: Saída do aquecedor
+    unit: °C
+    group: laco
+    aliases: [T_SAL_RES, TResistencia]
+  T_valve_in:
+    label: Entrada da válvula 3 vias
+    unit: °C
+    group: laco
+    aliases: [T_ENTRADA_VAL, T_ENT_VALV, TValvula]
+  T_return:
+    label: Retorno
+    unit: °C
+    group: laco
+    aliases: [T_RETORNO, TRetorno]
+  T_cp_in:
+    label: Entrada da cold plate
+    unit: °C
+    group: laco
+    aliases: [T_COOL_IN, TEntradaColdP]
+  T_cp_out:
+    label: Saída da cold plate
+    unit: °C
+    group: laco
+    aliases: [T_COOL_OUT, TSalidaColdP]
+  T_tank_in:
+    label: Entrada do tanque
+    unit: °C
+    group: laco
+    aliases: [TEntradaTanque]
+  T_tank_out:
+    label: Saída do tanque
+    unit: °C
+    group: laco
+    aliases: [TSalidaTanque]
+  T_hx_in:
+    label: Entrada do trocador (Euroklimat)
+    unit: °C
+    group: laco
+    confirmar: true
+    aliases: [TEntradaEuroK, T_ENTR_ENFRIA]
+  T_hx_out:
+    label: Saída do trocador (Euroklimat)
+    unit: °C
+    group: laco
+    confirmar: true
+    aliases: [TSalidaEurok, T_SAL_ENFRIA]
+  T_ctrl_ref:
+    label: Temperatura usada no controle do fluido
+    unit: °C
+    group: laco
+    aliases: [TrefrigControl]
+  T_amb:
+    label: Ambiente (câmara)
+    unit: °C
+    group: ambiente
+    aliases: [T_AMB, Tambient]
+
+  # ---------------- Bateria / emulador ----------------
+  T_bat_ctrl:
+    label: Temperatura da bateria usada no controle
+    unit: °C
+    group: bateria
+    aliases: [TbatControl]
+  T_tank_diag_L:
+    label: Interior do tanque, diagonal L
+    unit: °C
+    group: bateria
+    aliases: [TDiagonalL]
+  T_tank_diag_C:
+    label: Interior do tanque, diagonal centro
+    unit: °C
+    group: bateria
+    aliases: [TDiagonalCentro]
+  T_tank_diag_P:
+    label: Interior do tanque, diagonal porta
+    unit: °C
+    group: bateria
+    aliases: [TDiagonalPuerta]
+  V_mod:
+    label: Tensão do pack
+    unit: V
+    group: eletrico
+    aliases: [V_MOD, BatteryVoltage]
+  I_bat:
+    label: Corrente do pack
+    unit: A
+    group: eletrico
+    aliases: [CurrentSensor, PackAmperage_Current_, "Pack Amperage (Current)"]
+  soc_pct:
+    label: SOC (Orion)
+    unit: "%"
+    group: eletrico
+    aliases: [PackStateOfCharge_SOC_, "Pack State of Charge (SOC)"]
+
+  V_pack_orion:
+    label: Tensão do pack (Orion)
+    unit: V
+    group: eletrico
+    aliases: [PackVoltage, "Pack Voltage"]
+  orion_errors:
+    label: Erros ativos no Orion
+    unit: "-"
+    group: eletrico
+    aliases: [ErrorsPresent, "Errors Present"]
+  V_source:
+    label: Tensão da fonte
+    unit: V
+    group: eletrico
+    aliases: [V_source]
+  I_source:
+    label: Corrente da fonte
+    unit: A
+    group: eletrico
+    aliases: [I_source]
+  P_source:
+    label: Potência da fonte
+    unit: W
+    group: eletrico
+    aliases: [P_source]
+
+  # ---------------- Pressões ----------------
+  p_in_bar:
+    label: Pressão de entrada
+    unit: bar
+    group: pressao
+    aliases: [P_IN]
+  p_out_bar:
+    label: Pressão de saída
+    unit: bar
+    group: pressao
+    aliases: [P_OUT]
+
+# Famílias de sinais numerados (geradas automaticamente):
+#   T_cell_NN  <- BTn, PTn   (temperaturas das células, n = 1..30)
+#   T_plate_N  <- CPn        (temperaturas da cold plate, n = 1..5)
+patterns:
+  - regex: '^(?:BT|PT)(\d+)$'
+    template: 'T_cell_{n:02d}'
+    label: 'Célula {n}'
+    unit: °C
+    group: bateria
+  - regex: '^CP(\d+)$'
+    template: 'T_plate_{n}'
+    label: 'Cold plate {n}'
+    unit: °C
+    group: bateria
+
+# Colunas de tempo reconhecidas (em ordem de preferência).
+time_columns:
+  ms: ['TickTime(ms)', 'Tick(ms)', 'TickTime_ms_', 'Tick_ms_']
+  s: ['Time', 'CalculatedTime']
+
+# Arquivos antigos sem cabeçalho (tab, 9 colunas), lidos do a015_labview.mat.
+# T1..T4: significado a confirmar com Vi.
+legacy_columns: [iterations, resControl, valveControl, resSensor, flowSensor, T1, T2, T3, T4]
+legacy_dt_s: 0.1
+
+# Valores acima deste módulo são sentinelas (ex. 9.9e37 do LabVIEW/Keysight).
+sentinel_abs: 1.0e30

@@ -1,0 +1,507 @@
+"""App desktop (PySide6 + pyqtgraph)."""
+from __future__ import annotations
+
+import html
+import sys
+import traceback
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyqtgraph as pg
+from PySide6 import QtCore, QtGui, QtWidgets
+
+from .. import __version__, checks, config, model, panels, report, schema
+
+warnings.filterwarnings("ignore")
+pg.setConfigOptions(antialias=False, background="w", foreground="k")
+
+PALETA = report.PALETA
+COR_NIVEL = {"erro": QtGui.QColor(214, 39, 40, 45), "aviso": QtGui.QColor(255, 160, 0, 40)}
+COR_LINHA = {"erro": QtGui.QColor("#fde2e2"), "aviso": QtGui.QColor("#fff1d6"), "info": QtGui.QColor("#eef5fb")}
+
+
+# ------------------------------------------------------------------ worker
+class Worker(QtCore.QObject):
+    done = QtCore.Signal(object, object)      # (ref, Report | Exception)
+    progress = QtCore.Signal(str)
+    finished = QtCore.Signal()
+
+    def __init__(self, refs, with_orion, smooth_s):
+        super().__init__()
+        self.refs, self.with_orion, self.smooth_s = refs, with_orion, smooth_s
+        self._stop = False
+
+    def stop(self):
+        self._stop = True
+
+    @QtCore.Slot()
+    def run(self):
+        for i, ref in enumerate(self.refs, 1):
+            if self._stop:
+                break
+            try:
+                self.progress.emit(f"[{i}/{len(self.refs)}] {ref.name}")
+                e = model.load(ref, with_orion=self.with_orion, progress=lambda m: self.progress.emit(m))
+                rep = checks.run(e, smooth_s=self.smooth_s)
+                self.done.emit(ref, rep)
+            except Exception as ex:  # noqa: BLE001
+                ex.tb = traceback.format_exc()
+                self.done.emit(ref, ex)
+        self.finished.emit()
+
+
+# ------------------------------------------------------------------ gráficos
+class PlotStack(pg.GraphicsLayoutWidget):
+    """Gráficos empilhados com eixo de tempo comum e eixo y secundário."""
+
+    def __init__(self):
+        super().__init__()
+        self.plots: list[pg.PlotItem] = []
+        self._vb2: list[pg.ViewBox] = []
+        self.regions: list[pg.LinearRegionItem] = []
+
+    def clear_all(self):
+        for p, vb2 in zip(self.plots, self._vb2):
+            if vb2 is not None:
+                try:
+                    p.vb.sigResized.disconnect()
+                except (RuntimeError, TypeError):
+                    pass
+                vb2.clear()
+                if vb2.scene() is not None:
+                    vb2.scene().removeItem(vb2)
+                vb2.deleteLater()
+        self.clear()
+        self.plots, self._vb2, self.regions = [], [], []
+
+    def _make_plot(self, row, title, ylabel, y2label):
+        p = self.addPlot(row=row, col=0, title=f"<b>{html.escape(title)}</b>")
+        p.showGrid(x=True, y=True, alpha=0.25)
+        p.setLabel("left", ylabel)
+        p.setDownsampling(auto=True, mode="peak")
+        p.setClipToView(True)
+        leg = p.addLegend(offset=(5, 2), labelTextSize="8pt", colCount=3, verSpacing=-6, horSpacing=12)
+        leg.setBrush(pg.mkBrush(255, 255, 255, 150))
+        vb2 = None
+        if y2label:
+            vb2 = pg.ViewBox()
+            p.showAxis("right")
+            p.scene().addItem(vb2)
+            p.getAxis("right").linkToView(vb2)
+            p.getAxis("right").setLabel(y2label)
+            vb2.setXLink(p)
+
+            def sync(_=None, p=p, vb2=vb2):
+                vb2.setGeometry(p.vb.sceneBoundingRect())
+                vb2.linkedViewChanged(p.vb, vb2.XAxis)
+            p.vb.sigResized.connect(sync)
+            sync()
+        if self.plots:
+            p.setXLink(self.plots[0])
+        self.plots.append(p)
+        self._vb2.append(vb2)
+        return p, vb2, leg
+
+    def show_report(self, rep, smooth_s):
+        self.clear_all()
+        t = panels.time_axis(rep)
+        pans = panels.build(rep, smooth_s)
+        dur = max(rep.ensaio.duration_s, 1.0)
+        for row, pan in enumerate(pans):
+            p, vb2, leg = self._make_plot(row, pan.title, pan.ylabel, pan.y2label)
+            if pan.band:
+                # FillBetweenItem não aceita NaN (derruba o Qt): preenche buracos e reduz pontos
+                ylo = pd.Series(pan.band[1]).interpolate(limit_direction="both").to_numpy()
+                yhi = pd.Series(pan.band[2]).interpolate(limit_direction="both").to_numpy()
+                if np.isfinite(ylo).all() and np.isfinite(yhi).all():
+                    tl, ylo = panels.decimate(t, ylo, 6000)
+                    _, yhi = panels.decimate(t, yhi, 6000)
+                    lo = pg.PlotCurveItem(tl, ylo, pen=pg.mkPen(None))
+                    hi = pg.PlotCurveItem(tl, yhi, pen=pg.mkPen(None))
+                    fill = pg.FillBetweenItem(lo, hi, brush=pg.mkBrush(150, 150, 150, 70))
+                    p.addItem(fill)
+                    # amostra própria na legenda (a do FillBetweenItem derruba o Qt)
+                    leg.addItem(pg.PlotDataItem([0, 1], [0, 0], pen=pg.mkPen((150, 150, 150), width=8)), pan.band[0])
+            for i, tr in enumerate(pan.traces):
+                pen = pg.mkPen(PALETA[i % len(PALETA)], width=1.3,
+                               style=QtCore.Qt.DashLine if tr.dash else QtCore.Qt.SolidLine)
+                item = pg.PlotDataItem(t, tr.y, pen=pen, name=f"{tr.name} [{tr.unit}]", connect="finite")
+                if tr.axis == "y2" and vb2 is not None:
+                    vb2.addItem(item)
+                    leg.addItem(item, f"{tr.name} [{tr.unit}]")
+                else:
+                    p.addItem(item)
+                item.setDownsampling(auto=True, method="peak")
+                item.setClipToView(True)
+            for a in report.shaded_alerts(rep):
+                t1 = a.t_fim if a.t_fim and a.t_fim > a.t_ini else a.t_ini + 10
+                reg = pg.LinearRegionItem((a.t_ini / 60, t1 / 60), movable=False,
+                                          brush=pg.mkBrush(COR_NIVEL[a.nivel]), pen=pg.mkPen(None))
+                reg.setZValue(-10)
+                reg.setToolTip(f"{a.titulo}\n{a.detalhe}")
+                p.addItem(reg)
+            if vb2 is not None:
+                vb2.enableAutoRange(axis=pg.ViewBox.YAxis)
+        if self.plots:
+            self.plots[-1].setLabel("bottom", "Tempo (min)")
+            self.plots[0].setXRange(t[0], t[-1], padding=0.01)
+        _ = dur
+
+    def zoom(self, t0_min, t1_min):
+        if not self.plots:
+            return
+        pad = max(0.15 * (t1_min - t0_min), 1.0)
+        self.plots[0].setXRange(t0_min - pad, t1_min + pad, padding=0)
+        for p in self.plots:
+            p.enableAutoRange(axis=pg.ViewBox.YAxis)
+
+
+class Explorer(QtWidgets.QWidget):
+    """Escolha livre de sinais num gráfico."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QtWidgets.QHBoxLayout(self)
+        left = QtWidgets.QVBoxLayout()
+        self.filter = QtWidgets.QLineEdit(placeholderText="filtrar sinais…")
+        self.list = QtWidgets.QListWidget()
+        left.addWidget(self.filter)
+        left.addWidget(self.list)
+        w = QtWidgets.QWidget()
+        w.setLayout(left)
+        w.setMaximumWidth(300)
+        self.plot = pg.PlotWidget()
+        self.plot.showGrid(x=True, y=True, alpha=0.25)
+        self.plot.addLegend()
+        self.plot.setLabel("bottom", "Tempo (min)")
+        self.plot.setDownsampling(auto=True, mode="peak")
+        self.plot.setClipToView(True)
+        lay.addWidget(w)
+        lay.addWidget(self.plot, 1)
+        self.list.itemChanged.connect(self.redraw)
+        self.filter.textChanged.connect(self._filter)
+        self.rep = None
+
+    def set_report(self, rep):
+        self.rep = rep
+        self.list.blockSignals(True)
+        self.list.clear()
+        for c in rep.ensaio.df.columns:
+            if c == "t_s":
+                continue
+            info = schema.signal_info(c)
+            it = QtWidgets.QListWidgetItem(f"{info.label} [{info.unit}]  ·  {c}")
+            it.setData(QtCore.Qt.UserRole, c)
+            it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
+            it.setCheckState(QtCore.Qt.Unchecked)
+            self.list.addItem(it)
+        self.list.blockSignals(False)
+        self.redraw()
+
+    def _filter(self, txt):
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            it.setHidden(txt.lower() not in it.text().lower())
+
+    def redraw(self, *_):
+        self.plot.clear()
+        if self.rep is None:
+            return
+        t = panels.time_axis(self.rep)
+        k = 0
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            if it.checkState() == QtCore.Qt.Checked:
+                c = it.data(QtCore.Qt.UserRole)
+                self.plot.plot(t, self.rep.ensaio.df[c].to_numpy(float), name=it.text().split("  ·")[0],
+                               pen=pg.mkPen(PALETA[k % len(PALETA)], width=1.3), connect="finite")
+                k += 1
+
+
+# ------------------------------------------------------------------ janela
+class MainWindow(QtWidgets.QMainWindow):
+    COLS = ["Ensaio", "Tipo", "Erros", "Avisos", "Duração (min)"]
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(f"Painel de ensaios térmicos v{__version__}")
+        self.resize(1500, 950)
+        self.settings = QtCore.QSettings("UPV-CMT", "PainelEnsaios")
+        self.refs: list[model.TestRef] = []
+        self.reports: dict[str, object] = {}
+        self.current = None
+        self._thread = None
+        self._build_ui()
+        last = self.settings.value("ultima_pasta")
+        if last and Path(last).is_dir():
+            self.open_folder(Path(last))
+
+    # --- interface
+    def _build_ui(self):
+        tb = self.addToolBar("principal")
+        tb.setMovable(False)
+        act = lambda txt, fn, tip="": tb.addAction(txt, fn) or None  # noqa: E731
+        act("📂 Abrir pasta…", self.choose_folder)
+        act("🔍 Verificar todos", self.check_all)
+        act("💾 Relatório HTML", self.export_html)
+        act("📊 Resumo Excel", self.export_excel)
+        tb.addSeparator()
+        self.chk_orion = QtWidgets.QCheckBox("Ler Orion")
+        self.chk_orion.setChecked(True)
+        self.chk_orion.setToolTip("Lê o log do BMS (corrente, SOC). Logs em CSV podem ter centenas de MB.")
+        tb.addWidget(self.chk_orion)
+        tb.addWidget(QtWidgets.QLabel("  Média móvel do calor (s): "))
+        self.spin_smooth = QtWidgets.QSpinBox(minimum=0, maximum=600, value=30, singleStep=10)
+        tb.addWidget(self.spin_smooth)
+        self.spin_smooth.editingFinished.connect(self.recompute_current)
+
+        split = QtWidgets.QSplitter()
+        left = QtWidgets.QWidget()
+        ll = QtWidgets.QVBoxLayout(left)
+        ll.setContentsMargins(4, 4, 4, 4)
+        self.lbl_root = QtWidgets.QLabel("Nenhuma pasta aberta")
+        self.lbl_root.setWordWrap(True)
+        self.filter = QtWidgets.QLineEdit(placeholderText="filtrar ensaios (ex. a03, HIL)…")
+        self.filter.textChanged.connect(self._filter_tests)
+        self.table = QtWidgets.QTableWidget(0, len(self.COLS))
+        self.table.setHorizontalHeaderLabels(self.COLS)
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
+        for c in range(1, len(self.COLS)):
+            hh.setSectionResizeMode(c, QtWidgets.QHeaderView.ResizeToContents)
+        self.table.itemSelectionChanged.connect(self._on_select)
+        ll.addWidget(self.lbl_root)
+        ll.addWidget(self.filter)
+        ll.addWidget(self.table)
+        split.addWidget(left)
+
+        self.tabs = QtWidgets.QTabWidget()
+        self.stack = PlotStack()
+        self.alert_table = QtWidgets.QTableWidget(0, 6)
+        self.alert_table.setHorizontalHeaderLabels(["Nível", "Categoria", "Título", "Detalhe", "Início (min)", "Fim (min)"])
+        self.alert_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.alert_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        ah = self.alert_table.horizontalHeader()
+        ah.setSectionResizeMode(3, QtWidgets.QHeaderView.Stretch)
+        for c, wdt in ((0, 55), (1, 80), (2, 260), (4, 80), (5, 80)):
+            self.alert_table.setColumnWidth(c, wdt)
+        self.alert_table.setWordWrap(True)
+        self.alert_table.cellDoubleClicked.connect(self._zoom_alert)
+        self.summary = QtWidgets.QTextBrowser()
+        self.explorer = Explorer()
+        self.tabs.addTab(self.stack, "Gráficos")
+        self.tabs.addTab(self.alert_table, "Alertas")
+        self.tabs.addTab(self.summary, "Resumo")
+        self.tabs.addTab(self.explorer, "Explorar sinais")
+        split.addWidget(self.tabs)
+        split.setSizes([470, 1030])
+        self.setCentralWidget(split)
+        self.status = self.statusBar()
+        self.status.showMessage("Abra a pasta com os ensaios (Pump Tests, DETEBAT Tests, HIL…)")
+
+    # --- pastas e ensaios
+    def choose_folder(self):
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Pasta com os ensaios",
+                                                       self.settings.value("ultima_pasta", str(Path.home())))
+        if d:
+            self.open_folder(Path(d))
+
+    def open_folder(self, root: Path):
+        self.settings.setValue("ultima_pasta", str(root))
+        self.refs = model.discover(root)
+        self.reports.clear()
+        self.lbl_root.setText(f"<b>{html.escape(str(root))}</b><br>{len(self.refs)} ensaio(s)")
+        self.table.setRowCount(len(self.refs))
+        for r, ref in enumerate(self.refs):
+            name = QtWidgets.QTableWidgetItem(ref.name)
+            name.setToolTip(str(ref.folder))
+            name.setData(QtCore.Qt.UserRole, ref.key)
+            self.table.setItem(r, 0, name)
+            for c in range(1, len(self.COLS)):
+                self.table.setItem(r, c, QtWidgets.QTableWidgetItem(""))
+        self.status.showMessage(f"{len(self.refs)} ensaio(s) encontrados. Clique num ensaio para abrir.")
+
+    def _filter_tests(self, txt):
+        for r in range(self.table.rowCount()):
+            self.table.setRowHidden(r, txt.lower() not in self.table.item(r, 0).text().lower())
+
+    def _ref_at(self, row):
+        key = self.table.item(row, 0).data(QtCore.Qt.UserRole)
+        return next(r for r in self.refs if r.key == key)
+
+    def _on_select(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        ref = self._ref_at(rows[0].row())
+        if ref.key in self.reports and not isinstance(self.reports[ref.key], Exception):
+            self.show_report(self.reports[ref.key])
+        else:
+            self._run([ref], show=True)
+
+    def check_all(self):
+        if self.refs:
+            self._run(self.refs, show=False)
+
+    def _run(self, refs, show):
+        if self._thread is not None:
+            self.status.showMessage("Aguarde: ainda carregando…")
+            return
+        self._show_on_done = refs[0].key if show else None
+        self._thread = QtCore.QThread(self)
+        self._worker = Worker(refs, self.chk_orion.isChecked(), float(self.spin_smooth.value()))
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.progress.connect(lambda m: self.status.showMessage(m))
+        self._worker.done.connect(self._on_done)
+        self._worker.finished.connect(self._thread.quit)
+        self._thread.finished.connect(self._on_thread_end)
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.BusyCursor)
+        self._thread.start()
+
+    def _on_thread_end(self):
+        QtWidgets.QApplication.restoreOverrideCursor()
+        self._thread = None
+        self.status.showMessage("Pronto.", 5000)
+
+    def _row_of(self, key):
+        for r in range(self.table.rowCount()):
+            if self.table.item(r, 0).data(QtCore.Qt.UserRole) == key:
+                return r
+        return None
+
+    def _on_done(self, ref, res):
+        self.reports[ref.key] = res
+        r = self._row_of(ref.key)
+        if isinstance(res, Exception):
+            if r is not None:
+                self.table.item(r, 1).setText("falha")
+                self.table.item(r, 0).setBackground(COR_LINHA["erro"])
+                self.table.item(r, 0).setToolTip(str(res))
+            if self._show_on_done == ref.key:
+                self.summary.setHtml(f"<h2>{html.escape(ref.name)}</h2><p><b>Não foi possível ler o ensaio:</b> "
+                                     f"{html.escape(str(res))}</p><pre>{html.escape(getattr(res, 'tb', ''))}</pre>")
+                self.tabs.setCurrentWidget(self.summary)
+            return
+        if r is not None:
+            e = res.ensaio
+            vals = [e.family, str(res.count("erro")), str(res.count("aviso")), f"{e.duration_s / 60:.0f}"]
+            for c, v in enumerate(vals, start=1):
+                self.table.item(r, c).setText(v)
+            cor = COR_LINHA["erro"] if res.count("erro") else COR_LINHA["aviso"] if res.count("aviso") else QtGui.QColor("#e6f4ea")
+            for c in range(len(self.COLS)):
+                self.table.item(r, c).setBackground(cor)
+        if self._show_on_done == ref.key:
+            self.show_report(res)
+
+    # --- exibição
+    def show_report(self, rep):
+        self.current = rep
+        self.stack.show_report(rep, float(self.spin_smooth.value()))
+        self._fill_alerts(rep)
+        self.summary.setHtml(self._summary_html(rep))
+        self.explorer.set_report(rep)
+        e = rep.ensaio
+        self.status.showMessage(f"{e.name}: {len(e.df)} amostras, lido em {e.load_seconds:.1f} s", 8000)
+
+    def recompute_current(self):
+        if self.current is None:
+            return
+        rep = checks.run(self.current.ensaio, smooth_s=float(self.spin_smooth.value()))
+        self.reports[rep.ensaio.ref.key] = rep
+        self.show_report(rep)
+
+    def _fill_alerts(self, rep):
+        al = rep.alerts
+        self.alert_table.setRowCount(len(al))
+        for r, a in enumerate(al):
+            vals = [a.nivel, a.categoria, a.titulo, a.detalhe,
+                    "" if a.t_ini is None else f"{a.t_ini / 60:.1f}", "" if a.t_fim is None else f"{a.t_fim / 60:.1f}"]
+            for c, v in enumerate(vals):
+                it = QtWidgets.QTableWidgetItem(v)
+                it.setBackground(COR_LINHA.get(a.nivel, QtGui.QColor("white")))
+                if c == 3:
+                    it.setToolTip(v)
+                self.alert_table.setItem(r, c, it)
+        self.alert_table.resizeRowsToContents()
+
+    def _zoom_alert(self, row, _col):
+        a = self.current.alerts[row]
+        if a.t_ini is None:
+            return
+        self.tabs.setCurrentWidget(self.stack)
+        self.stack.zoom(a.t_ini / 60, (a.t_fim or a.t_ini) / 60)
+
+    def _summary_html(self, rep):
+        e = rep.ensaio
+        s = checks.summary(rep)
+        rows = "".join(f"<tr><td>{html.escape(str(k))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in s.items())
+        energ = "".join(
+            f"<tr><td>{html.escape(el.label)}{' (a confirmar)' if el.confirmar else ''}</td>"
+            f"<td>{html.escape(schema.signal_info(el.T_in).label)} → {html.escape(schema.signal_info(el.T_out).label)}</td>"
+            f"<td>{el.energy_kJ(e.df['t_s']):.0f}</td><td>{np.nanmean(el.Q):.0f}</td></tr>"
+            for el in rep.elements.values())
+        runs = "".join(f"<li>{html.escape(r.nome)}: {'avaliada' if r.avaliada else '<i>não avaliada (faltam sinais)</i>'}"
+                       f"{f' — {len(r.alertas)} alerta(s)' if r.alertas else ''}</li>" for r in rep.runs)
+        files = "".join(f"<li><b>{k}</b>: {html.escape(str(v))}</li>" for k, v in e.sources.items())
+        mp = "".join(f"<tr><td>{k}</td><td>{html.escape(schema.signal_info(k).label)}</td><td>{html.escape(str(v))}</td>"
+                     f"<td>{'a confirmar' if schema.signal_info(k).confirmar else ''}</td></tr>"
+                     for k, v in sorted(e.mapping.items()))
+        return f"""<h2>{html.escape(e.name)}</h2>
+        <h3>Características</h3><table border=1 cellspacing=0 cellpadding=3>{rows}</table>
+        <h3>Trocas de calor (calor ganho pelo fluido)</h3>
+        <table border=1 cellspacing=0 cellpadding=3><tr><th>Elemento</th><th>Sensores</th><th>Energia [kJ]</th><th>Q médio [W]</th></tr>{energ}</table>
+        <h3>Arquivos usados</h3><ul>{files}</ul>
+        <h3>Regras</h3><ul>{runs}</ul>
+        <h3>Mapeamento de colunas</h3><table border=1 cellspacing=0 cellpadding=3>
+        <tr><th>Canônico</th><th>Descrição</th><th>Origem</th><th></th></tr>{mp}</table>
+        <p>Colunas não reconhecidas: {html.escape(', '.join(map(str, e.unmapped)) or 'nenhuma')}</p>"""
+
+    # --- exportação
+    def export_html(self):
+        if self.current is None:
+            return
+        name = self.current.ensaio.name
+        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar relatório", str(Path.home() / f"{name}.html"),
+                                                     "HTML (*.html)")
+        if f:
+            report.save_html(self.current, Path(f), float(self.spin_smooth.value()))
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(f))
+
+    def export_excel(self):
+        reps = [r for r in self.reports.values() if not isinstance(r, Exception)]
+        if not reps:
+            QtWidgets.QMessageBox.information(self, "Resumo", "Abra ou verifique ensaios primeiro (botão 'Verificar todos').")
+            return
+        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar resumo", str(Path.home() / "resumo_ensaios.xlsx"),
+                                                     "Excel (*.xlsx)")
+        if not f:
+            return
+        rs = pd.DataFrame([checks.summary(r) for r in reps])
+        al = pd.DataFrame([{"ensaio": r.ensaio.name, **a.as_dict()} for r in reps for a in r.alerts])
+        with pd.ExcelWriter(f) as xw:
+            rs.to_excel(xw, sheet_name="resumo", index=False)
+            al.to_excel(xw, sheet_name="alertas", index=False)
+        self.status.showMessage(f"Resumo salvo em {f}", 8000)
+
+    def closeEvent(self, ev):
+        if self._thread is not None:
+            self._worker.stop()
+            self._thread.quit()
+            self._thread.wait(3000)
+        super().closeEvent(ev)
+
+
+def run_app(argv=None) -> int:
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(argv or sys.argv)
+    app.setApplicationName("Painel de ensaios")
+    config.load("signals")
+    w = MainWindow()
+    w.show()
+    return app.exec()

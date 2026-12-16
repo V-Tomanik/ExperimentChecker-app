@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "painel-ensaios"
+version = "0.1.0"
+description = "Painel para interpretar ensaios térmicos do rig bateria / emulador (CMT-UPV)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.1",
+  "pyyaml>=6",
+  "mat-io>=1.0",
+  "PySide6>=6.6",
+  "pyqtgraph>=0.13.7",
+  "plotly>=5.20",
+  "openpyxl>=3.1",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.10"]
+
+[project.scripts]
+painel-ensaios = "painel_ensaios.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+painel_ensaios = ["config/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
