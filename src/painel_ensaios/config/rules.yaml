@@ -37,6 +37,12 @@ fisica:
   celula_outlier_K: 5.0          # célula distante da mediana das demais
   celula_dispersao_K: 10.0       # max - min entre células
   cold_plate_sinal_tol_K: 0.3
+  # Circulação real vs. medidor de vazão (regras Q10/F11)
+  vazao_constante_std: 0.05      # desvio-padrão abaixo disto = sinal constante
+  circ_subida_celulas_min_K: 8   # só avalia se as células subirem ao menos isto
+  circ_Tin_variacao_K: 3.0       # entrada da cold plate: variação acima = acompanha o laço; abaixo = parada
+  circ_frac_parado: 0.7          # (célula − entrada) máx / subida das células acima disto = fluido parado
+  circ_frac_circula: 0.5         # abaixo disto = o fluido está levando o calor (circulação)
 
 balanco:
   residuo_aviso_pct: 15

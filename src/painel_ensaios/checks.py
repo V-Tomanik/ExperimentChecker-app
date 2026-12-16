@@ -529,6 +529,74 @@ def r_cp_sign(ctx):
     return out
 
 
+@rule("Medidor de vazão sem leitura")
+def r_flow_dead(ctx):
+    need(ctx, "flow_lpm")
+    f = ctx.cfg["fisica"]
+    v = ctx.df["flow_lpm"].dropna()
+    if len(v) < 10 or v.std() > f["vazao_constante_std"] or v.median() > f["vazao_min_lpm"]:
+        return []
+    return [Alert("aviso", "qualidade", "Q10", "Medidor de vazão sem leitura",
+                  f"Vazão constante em {v.median():.2f} L/min o ensaio todo. −5 L/min corresponde a 0 V no medidor "
+                  "(desligado ou desconectado): não indica vazão negativa.", ["flow_lpm"])]
+
+
+@rule("Circulação real vs. medidor de vazão")
+def r_circulation(ctx):
+    """Compara o que o medidor diz com o que as temperaturas da cold plate mostram."""
+    need(ctx, "T_cp_in", "T_cp_out")
+    if ctx.e.meta.get("com_bateria") is False:
+        raise NotApplicable("ensaio sem bateria")
+    cells = schema.cell_columns(ctx.df)
+    if len(cells) < 5:
+        raise NotApplicable("sem temperaturas de célula")
+    f = ctx.cfg["fisica"]
+    df = ctx.df
+    from .panels import robust_cells
+    good, _ = robust_cells(df, cells)
+    Tb = heat.smooth(df[good].median(axis=1), ctx.t, 300)
+    Tin = heat.smooth(df["T_cp_in"], ctx.t, 300)
+    dT = heat.smooth(df["T_cp_out"] - df["T_cp_in"], ctx.t, 300)
+    subida_cel = float(Tb.max() - Tb.iloc[: max(3, len(Tb) // 20)].mean())
+    if subida_cel < f["circ_subida_celulas_min_K"]:
+        raise NotApplicable("as células quase não aquecem")
+    var_in = float(Tin.max() - Tin.min())
+    grad = float((Tb - Tin).max())
+    dT_var = float(dT.quantile(0.95) - dT.quantile(0.05))
+    # fluido parado: a entrada mal se move e as células se afastam dela quase tudo o que aquecem
+    frac = grad / subida_cel
+    parado = var_in < f["circ_Tin_variacao_K"] and frac > f["circ_frac_parado"]
+    # circulação: a entrada acompanha o laço, ou o fluido leva o calor (células perto do fluido)
+    circula = not parado and (var_in >= f["circ_Tin_variacao_K"] or frac < f["circ_frac_circula"])
+    medidor = None
+    if ctx.e.has("flow_lpm"):
+        v = df["flow_lpm"].dropna()
+        medidor = "sem leitura" if (v.median() <= f["vazao_min_lpm"]) else f"{v.median():.1f} L/min"
+    cf = ctx.e.meta.get("CF")
+    evid = (f"células subiram {subida_cel:.0f} K; entrada da cold plate variou {var_in:.1f} K; "
+            f"ΔT na cold plate variou {dT_var:.1f} K (mediana {float(dT.median()):.1f} K); "
+            f"célula − entrada chegou a {grad:.0f} K ({100 * grad / subida_cel:.0f}% da subida das células)")
+    sig = ["flow_lpm", "T_cp_in", "T_cp_out"]
+    if circula and medidor == "sem leitura":
+        return [Alert("erro", "fisica", "F11", "Há sinais de circulação, mas o medidor de vazão não registra",
+                      f"Provável defeito ou desconexão do medidor: {evid}.", sig)]
+    if parado:
+        if medidor not in (None, "sem leitura"):
+            # com o laço grande e sem chiller, a entrada pode ficar estável mesmo com vazão
+            return [Alert("info", "fisica", "F11", "Temperaturas não mostram efeito claro da circulação",
+                          f"Medidor: {medidor}; {evid}. Pode ser normal sem controle de temperatura do fluido.", sig)]
+        if cf:
+            return [Alert("aviso", "fisica", "F11", "Sem sinal de circulação na cold plate",
+                          f"O nome indica CF={cf}, mas as temperaturas indicam fluido parado: {evid}.", sig)]
+        return [Alert("info", "fisica", "F11", "Fluido parado na cold plate (coerente com o ensaio)", evid + ".", sig)]
+    if circula:
+        if medidor is None:
+            return [Alert("info", "fisica", "F11", "Há sinais de circulação na cold plate", evid + ".", sig)]
+        return [Alert("info", "fisica", "F11", "Circulação coerente com o medidor de vazão",
+                      f"Medidor: {medidor}; {evid}.", sig)]
+    return [Alert("info", "fisica", "F11", "Circulação inconclusiva", evid + ".", sig)]
+
+
 @rule("Erros do Orion durante o ensaio")
 def r_orion(ctx):
     need(ctx, "orion_errors")

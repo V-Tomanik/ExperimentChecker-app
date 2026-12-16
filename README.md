@@ -77,6 +77,7 @@ elas sobrepõem as originais.
 | Q07 | Saltos bruscos de temperatura. |
 | Q08 | Sensor travado (ou coluna que guarda um setpoint). |
 | Q09 | T ambiente medida diferente da TA do nome do ensaio. |
+| Q10 | Medidor de vazão sem leitura (constante; −5 L/min = 0 V no medidor). |
 | F01 | Duty ligado, mas a temperatura de saída do aquecedor não sobe. |
 | F02 | Potência medida no aquecedor vs. duty × potência nominal. |
 | F03 | ΔT no aquecedor com duty 0 (offset ou sensor errado). |
@@ -86,6 +87,7 @@ elas sobrepõem as originais.
 | F07/F08 | Sensor de célula fora do padrão; dispersão grande entre células. |
 | F09 | ΔT da cold plate com sinal incoerente com a temperatura da bateria (sensores trocados?). |
 | F10 | Orion com erro ativo durante o ensaio. |
+| F11 | Circulação real vs. medidor de vazão: compara a variação da entrada da cold plate e o quanto as células se afastam do fluido. Erro se há sinais de circulação com o medidor sem leitura; aviso se o nome diz CF mas o fluido parece parado. |
 | B01 | Resíduo dos balanços de energia configurados. |
 
 ## Alinhamento temporal

@@ -70,3 +70,44 @@ def test_report_html(tmp_tests, tmp_path):
     out = report.save_html(rep, tmp_path / "r.html")
     txt = out.read_text(encoding="utf-8")
     assert "Aquecedor ligado" in txt and "plotly" in txt.lower()
+
+
+def _battery_test(tmp_path, name, flow, tin):
+    """Bateria aquecendo 30 K; flow e T_COOL_IN dados como funções de t."""
+    from conftest import simulate, write_labview
+    cols = simulate(n=2000)
+    t = (cols["TickTime(ms)"] - cols["TickTime(ms)"][0]) / 1000
+    rise = 30 * t / t[-1]
+    for i in range(1, 31):
+        if i != 17:
+            cols[f"BT{i}"] = 25 + rise
+    cols["CAUDAL_VOLUM"] = flow(t)
+    cols["T_COOL_IN"] = tin(t, rise)
+    cols["T_COOL_OUT"] = cols["T_COOL_IN"] + 0.5
+    cols["DutyC_Res"] = 0 * t
+    d = tmp_path / name
+    d.mkdir()
+    write_labview(d / "labview.csv", cols)
+    return checks.run(model.load(model.TestRef(name, d, [d / "labview.csv"])))
+
+
+def test_dead_flow_meter_with_circulation(tmp_path):
+    rep = _battery_test(tmp_path, "a301_C1_D1_TA30_TF_CF10", lambda t: -5.0 + 0 * t,
+                        lambda t, rise: 25 + 0.8 * rise)        # fluido acompanha a bateria
+    assert "Q10" in codes(rep)
+    f11 = [a for a in rep.alerts if a.codigo == "F11"]
+    assert f11[0].nivel == "erro"
+
+
+def test_stagnant_fluid_named_with_flow(tmp_path):
+    rep = _battery_test(tmp_path, "a302_C1_D1_TA30_TF_CF10", lambda t: -5.0 + 0 * t,
+                        lambda t, rise: 25 + 0.02 * rise)       # entrada parada
+    f11 = [a for a in rep.alerts if a.codigo == "F11"]
+    assert f11[0].nivel == "aviso" and "CF=10" in f11[0].detalhe
+
+
+def test_stagnant_fluid_without_flow_in_name(tmp_path):
+    rep = _battery_test(tmp_path, "a303_C1_D1_TA30_TF_CF", lambda t: -5.0 + 0 * t,
+                        lambda t, rise: 25 + 0.02 * rise)
+    f11 = [a for a in rep.alerts if a.codigo == "F11"]
+    assert f11[0].nivel == "info"
