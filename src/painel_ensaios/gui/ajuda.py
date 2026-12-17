@@ -20,7 +20,7 @@ FORMATOS = [
     ("Keysight 34972A (leitor keysight)", "Cabeçalho longo (às vezes UTF-16), colunas como "
      "<code>211 &lt;T_COOL_IN&gt; (C)</code>, tempo absoluto. PT1–PT30 viram células."),
     ("Orion BMS (leitor orion)", "Corrente, SOC e tensão do pack (só as colunas que casam com algum alias). "
-     "Pode ter centenas de MB: desligue <b>Ler Orion</b> para ir mais rápido."),
+     "Pode ter centenas de MB; para não usar, desmarque a fonte na Importação."),
     ("Erros do Orion (leitor orion_erros)", "Códigos DTC registrados pelo BMS (viram o alerta L03)."),
     ("Fonte Cinergia (leitor cinergia)", "Tensão, corrente e potência; o horário é só a hora do dia (a data vem "
      "da fonte principal)."),
@@ -120,9 +120,9 @@ importados, ou todos usando a receita salva de cada um).</td></tr>
 <tr><td><b>🔍 Verificar todos</b></td><td>Lê e verifica todos (arquivos só na nuvem do OneDrive são baixados).</td></tr>
 <tr><td><b>💾 Relatório HTML</b></td><td>Gráficos e alertas do ensaio aberto num HTML interativo.</td></tr>
 <tr><td><b>📊 Resumo Excel</b></td><td>Uma linha por ensaio verificado e uma aba com todos os alertas.</td></tr>
-<tr><td><b>Ler Orion</b></td><td>Lê os logs do BMS (corrente, SOC). Desligue para abrir mais rápido.</td></tr>
-<tr><td><b>Perfil</b></td><td>Perfil de verificação usado em todos os ensaios da lista. Mudar refaz as verificações
-sem reler os arquivos.</td></tr>
+<tr><td><b>Perfil de verificação</b> (no alto da aba Validação)</td><td>Perfil usado em todos os ensaios da lista.
+Mudar refaz as verificações sem reler os arquivos. Perfil com erros (ex. cópia salva por outra versão) não entra na
+lista e é indicado ao lado.</td></tr>
 </table>
 <p><b>📥 Importação</b>: descrição e observações do ensaio; tabela das fontes (usar ou não, alinhamento
 automático, ajuste manual em segundos, como foi alinhada); gráfico do sinal de conferência de todas as fontes já

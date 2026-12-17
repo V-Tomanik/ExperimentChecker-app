@@ -2,13 +2,17 @@
 #
 # Como funciona
 # - Cada item de "paineis" é um gráfico, na ordem em que aparece (de cima para baixo).
-# - sinais: nomes de sinais (de Configuração › Sinais) no eixo esquerdo.
-#   Aceitam * e ? (ex. "T_plate_*"). Sinal que o ensaio não tem é ignorado;
-#   um painel sem nenhum sinal não aparece.
+# - sinais: o que desenhar no eixo esquerdo. Vale o nome do sinal (Configuração ›
+#   Sinais, ex. T_cell_01) ou o nome original da coluna (ex. BT1, V_MOD), e * ou ?
+#   (ex. "T_cell_*", "BT*"). Sinal que o ensaio não tem é ignorado; nome que não
+#   existe (nem sinal nem coluna) aparece em cinza no título ("nome desconhecido").
+#   Painel sem nenhum sinal não aparece.
 # - sinais_y2 / unidade_y2: sinais e unidade do eixo direito.
 # - tracejado: sinais desenhados com linha tracejada.
 # - faixa_celulas: true desenha a faixa mín–máx e a mediana das células (T_cell_*),
 #   sem os sensores que fogem mais de "celulas_outlier_K" da mediana.
+#   É independente de "sinais": para ver cada célula, ponha "T_cell_*" em sinais
+#   (e false aqui se não quiser a faixa).
 # - Os trechos com alerta aparecem pintados (vermelho = erro, laranja = aviso).
 
 celulas_outlier_K: 5            # a faixa das células ignora sensores que fogem mais que isto da mediana

@@ -137,3 +137,26 @@ def test_profile_save_and_import(tmp_tests, tmp_path):
     bad.write_text("nome: X\nregras:\n  - {id: U1, tipo: faixa}\n", encoding="utf-8")
     with pytest.raises(ValueError):
         profiles.import_file(bad)
+
+
+def test_old_copy_with_errors_does_not_hide_default(tmp_tests):
+    """Cópia do Padrão salva pela v0.3 (com tipos removidos) não pode esconder o Padrão."""
+    import shutil
+    from pathlib import Path
+    d = profiles.user_dir(create=True)
+    shutil.copy(Path(__file__).parent / "old_padrao_v03.yaml", d / "Padrão.yaml")
+    ok = [p.nome for p in profiles.list_profiles() if not p.erros]
+    ruins = [p.nome for p in profiles.list_profiles() if p.erros]
+    assert "Padrão" in ok and ruins == ["Padrão (cópia com erros)"]
+
+
+def test_graficos_accept_original_names(tmp_tests):
+    from painel_ensaios import panels
+    import painel_ensaios.config as config
+    (config.user_dir(create=True) / "graficos.yaml").write_text(
+        "paineis:\n  - {chave: b, titulo: B, sinais: [BT1, T_cell_02, 'BT2*', nada]}\n", encoding="utf-8")
+    config.reload()
+    rep = checks.run(_load(tmp_tests, "a101"))
+    p = panels.build(rep)
+    assert len(p) == 1 and [t.name for t in p[0].traces][:2] == ["Célula 1", "Célula 2"]
+    assert p[0].ausentes == ["nada"]

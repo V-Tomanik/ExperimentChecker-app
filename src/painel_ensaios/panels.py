@@ -28,6 +28,7 @@ class Panel:
     traces: list[Trace] = field(default_factory=list)
     y2label: str = ""
     band: tuple | None = None   # (nome, y_min, y_max) para faixa sombreada (células)
+    ausentes: list = field(default_factory=list)   # nomes do graficos.yaml que não existem (nem sinal nem coluna)
 
 
 def robust_cells(df, cells, limit_K: float | None = None):
@@ -48,14 +49,40 @@ def _tr(e, sig, **kw) -> Trace:
     return Trace(name, e.df[sig].to_numpy(dtype=float), info.unit, **kw)
 
 
-def _expand(e, pats) -> list[str]:
+def _original_to_signal(e) -> dict[str, str]:
+    """Nome original da coluna (como no arquivo/dataset unificado) -> sinal."""
+    out = {}
+    for c in e.columns:
+        if c.get("sinal") and c.get("coluna"):
+            out.setdefault(str(c["coluna"]), c["sinal"])
+    return out
+
+
+def _expand(e, pats, missing: list | None = None) -> list[str]:
+    """Sinais de um painel. Aceita o nome do sinal (T_cell_01), o nome original da coluna
+    (BT1, V_MOD) e padrões com * nos dois."""
     out = []
     cols = [c for c in e.df.columns if c != "t_s"]
+    orig = _original_to_signal(e)
     for p in pats or []:
-        if any(ch in str(p) for ch in "*?["):
-            out += sorted(c for c in cols if fnmatch.fnmatchcase(c, p) and c not in out)
-        elif p not in out:
-            out.append(p)
+        p = str(p)
+        if any(ch in p for ch in "*?["):
+            hits = sorted(c for c in cols if fnmatch.fnmatchcase(c, p))
+            hits += sorted(orig[o] for o in orig if fnmatch.fnmatchcase(o, p) and orig[o] in cols)
+            hits = [h for h in dict.fromkeys(hits) if h not in out]
+            if not hits and missing is not None:
+                missing.append(p)
+            out += hits
+        else:
+            sig = p if p in cols else orig.get(p) or (schema.canonical_name(p) if schema.canonical_name(p) in cols
+                                                       else None)
+            if sig is None or not e.has(sig):
+                # só avisa de nome desconhecido (erro de digitação); sinal conhecido que este
+                # ensaio não tem é normal (os painéis servem a vários rigs)
+                if missing is not None and p not in schema.all_signals() and schema.canonical_name(p) is None:
+                    missing.append(p)
+            elif sig not in out:
+                out.append(sig)
     return [s for s in out if e.has(s)]
 
 
@@ -82,9 +109,9 @@ def build(rep: Report) -> list[Panel]:
                                               if bad else "")
                 p.band = (nome, sub.min(axis=1).to_numpy(), sub.max(axis=1).to_numpy())
                 p.traces.append(Trace("Células (mediana)", sub.median(axis=1).to_numpy(), "°C"))
-        for s in _expand(e, spec.get("sinais")):
+        for s in _expand(e, spec.get("sinais"), p.ausentes):
             p.traces.append(_tr(e, s, dash=_dashed(s, dash)))
-        for s in _expand(e, spec.get("sinais_y2")):
+        for s in _expand(e, spec.get("sinais_y2"), p.ausentes):
             p.traces.append(_tr(e, s, axis="y2", dash=_dashed(s, dash)))
         if p.traces or p.band:
             panels.append(p)

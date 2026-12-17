@@ -142,6 +142,10 @@ def list_profiles() -> list[Profile]:
     for d in config.search_dirs():
         for f in sorted((d / SUBDIR).glob("*.y*ml")) if (d / SUBDIR).is_dir() else []:
             p = _read(f, False)
+            if p.erros and p.nome in found and not found[p.nome].erros:
+                # cópia antiga com erros (ex. salva por outra versão do app): não esconde o
+                # perfil que funciona; aparece com outro nome para ser corrigida ou excluída
+                p.data["nome"] = f"{p.nome} (cópia com erros)"
             found[p.nome] = p
     return sorted(found.values(), key=lambda p: (not p.builtin, p.nome.lower()))
 

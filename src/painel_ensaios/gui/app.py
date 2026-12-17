@@ -79,8 +79,12 @@ class PlotStack(pg.GraphicsLayoutWidget):
         self.clear()
         self.plots, self._vb2, self.regions = [], [], []
 
-    def _make_plot(self, row, title, ylabel, y2label):
-        p = self.addPlot(row=row, col=0, title=f"<b>{html.escape(title)}</b>")
+    def _make_plot(self, row, title, ylabel, y2label, ausentes=()):
+        tit = f"<b>{html.escape(title)}</b>"
+        if ausentes:
+            tit += (f"<span style='color:#999; font-size:8pt'>  (nome desconhecido: "
+                    f"{html.escape(', '.join(ausentes[:8]))}{'…' if len(ausentes) > 8 else ''})</span>")
+        p = self.addPlot(row=row, col=0, title=tit)
         p.showGrid(x=True, y=True, alpha=0.25)
         p.setLabel("left", ylabel)
         p.setDownsampling(auto=True, mode="peak")
@@ -113,7 +117,7 @@ class PlotStack(pg.GraphicsLayoutWidget):
         pans = panels.build(rep)
         dur = max(rep.ensaio.duration_s, 1.0)
         for row, pan in enumerate(pans):
-            p, vb2, leg = self._make_plot(row, pan.title, pan.ylabel, pan.y2label)
+            p, vb2, leg = self._make_plot(row, pan.title, pan.ylabel, pan.y2label, pan.ausentes)
             if pan.band:
                 # FillBetweenItem não aceita NaN (derruba o Qt): preenche buracos e reduz pontos
                 ylo = pd.Series(pan.band[1]).interpolate(limit_direction="both").to_numpy()
@@ -326,18 +330,11 @@ class MainWindow(QtWidgets.QMainWindow):
         act("🔍 Verificar todos", self.check_all, "Lê e verifica todos os ensaios da lista")
         act("💾 Relatório HTML", self.export_html, "Salva gráficos e alertas do ensaio aberto num HTML interativo")
         act("📊 Resumo Excel", self.export_excel, "Uma linha por ensaio verificado e uma aba com todos os alertas")
-        tb.addSeparator()
-        self.chk_orion = QtWidgets.QCheckBox("Ler Orion")
-        self.chk_orion.setChecked(True)
-        self.chk_orion.setToolTip("Lê o log do BMS (corrente, SOC). Logs em CSV podem ter centenas de MB.")
-        tb.addWidget(self.chk_orion)
-        tb.addWidget(QtWidgets.QLabel("  Perfil: "))
         self.cmb_perfil = QtWidgets.QComboBox()
-        self.cmb_perfil.setMinimumWidth(160)
+        self.cmb_perfil.setMinimumWidth(200)
         self.cmb_perfil.setToolTip("Perfil de verificação usado em todos os ensaios da lista. Mudar refaz as "
                                    "verificações sem reler os arquivos.")
         self.cmb_perfil.activated.connect(lambda _: self.rerun_checks())
-        tb.addWidget(self.cmb_perfil)
         self._fill_profile_combo()
 
         mb = self.menuBar()
@@ -409,11 +406,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self.right.setStyleSheet("QTabWidget#right > QTabBar::tab { padding: 6px 18px; font-weight: bold; }")
         self.right.setObjectName("right")
         self.right.addTab(self.importer, "📥  Importação")
-        self.right.addTab(self.tabs, "✅  Validação")
+        val = QtWidgets.QWidget()
+        vl = QtWidgets.QVBoxLayout(val)
+        vl.setContentsMargins(0, 4, 0, 0)
+        bar = QtWidgets.QHBoxLayout()
+        bar.addWidget(QtWidgets.QLabel("Perfil de verificação:"))
+        bar.addWidget(self.cmb_perfil)
+        self.lbl_perfil = QtWidgets.QLabel("")
+        self.lbl_perfil.setStyleSheet("color:#a65f00")
+        bar.addWidget(self.lbl_perfil)
+        bar.addStretch(1)
+        vl.addLayout(bar)
+        vl.addWidget(self.tabs, 1)
+        self.val_page = val
+        self.right.addTab(val, "✅  Validação")
         self.right.setTabToolTip(0, "Junta as fontes de dados do ensaio no dataset unificado (alinhamento, cortes, "
                                     "descrição e observações)")
         self.right.setTabToolTip(1, "Verificações sobre o dataset unificado: gráficos, alertas, resumo e sinais")
         self.right.setCurrentIndex(1)
+        self._fill_profile_combo()
         self.right.currentChanged.connect(lambda _: self._refresh_right())
         split.addWidget(self.right)
         split.setSizes([470, 1030])
@@ -438,6 +449,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.main.currentChanged.connect(self._on_tab)
         self.setCentralWidget(self.main)
         self.status = self.statusBar()
+        # arquivos de configuração editados fora do app (ex. no Bloco de Notas): recarrega sozinho
+        self._watch = QtCore.QFileSystemWatcher(self)
+        self._watch.fileChanged.connect(self._on_external_change)
+        self._watch.directoryChanged.connect(lambda _: self._watch_config())
+        self._watch_timer = QtCore.QTimer(self, singleShot=True, interval=400)
+        self._watch_timer.timeout.connect(self._external_reload)
+        self._watch_pending = set()
+        self._watch_config()
         self.status.showMessage("Abra a pasta com os ensaios (Pump Tests, DETEBAT Tests, HIL…)")
 
     # --- pastas e ensaios
@@ -504,7 +523,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if ref is None:
             return
         if self.right.currentWidget() is self.importer:
-            self.importer.set_ref(ref, self.chk_orion.isChecked())
+            self.importer.set_ref(ref, True)
             if self.importer._pendente:
                 self.importer.analisar()
             return
@@ -547,7 +566,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         if not refs:
             return
-        orion = self.chk_orion.isChecked()
+        orion = True
 
         def job(say):
             falhas = []
@@ -587,7 +606,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._show_on_done = refs[0].key if show else None
         self._thread = QtCore.QThread(self)
-        self._worker = Worker(refs, self.chk_orion.isChecked(), self.perfil_escolhido())
+        self._worker = Worker(refs, True, self.perfil_escolhido())
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self.status.showMessage)
@@ -620,7 +639,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.summary.setHtml(f"<h2>{html.escape(ref.name)}</h2><p><b>Não foi possível ler o ensaio:</b> "
                                      f"{html.escape(str(res))}</p><pre>{html.escape(getattr(res, 'tb', ''))}</pre>")
                 self.tabs.setCurrentWidget(self.summary)
-                self.right.setCurrentWidget(self.tabs)
+                self.right.setCurrentWidget(self.val_page)
             return
         if r is not None:
             e = res.ensaio
@@ -660,9 +679,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def _fill_profile_combo(self, keep=None):
         keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", "Padrão")
         self.cmb_perfil.clear()
+        ruins = []
         for p in profiles.list_profiles():
             if not p.erros:
                 self.cmb_perfil.addItem(p.nome, p.nome)
+            else:
+                ruins.append(p.nome)
+        if hasattr(self, "lbl_perfil"):
+            self.lbl_perfil.setText(
+                f"⚠ perfil com erros, não listado: {', '.join(ruins)} (corrija ou exclua em Configuração › Perfis)"
+                if ruins else "")
         i = self.cmb_perfil.findData(keep)
         if i < 0:
             i = self.cmb_perfil.findData("Padrão")
@@ -738,8 +764,33 @@ class MainWindow(QtWidgets.QMainWindow):
         d = config.user_dir(create=True)
         QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(d)))
 
+    def _watch_config(self):
+        paths = []
+        for d in config.search_dirs():
+            if d.is_dir():
+                paths.append(str(d))
+                paths += [str(d / f"{n}.yaml") for n in config.FILES if (d / f"{n}.yaml").is_file()]
+        old = self._watch.files() + self._watch.directories()
+        if old:
+            self._watch.removePaths(old)
+        if paths:
+            self._watch.addPaths(paths)
+
+    def _on_external_change(self, path):
+        self._watch_pending.add(Path(path).stem)
+        self._watch_timer.start()
+
+    def _external_reload(self):
+        names, self._watch_pending = self._watch_pending, set()
+        self._watch_config()
+        for n in sorted(names):
+            if n in config.FILES:
+                self.status.showMessage(f"{n}.yaml mudou: configuração recarregada", 6000)
+                self._on_file_saved(n)
+
     def reload_config(self):
         config.reload()
+        self._watch_config()
         self._fill_profile_combo()
         self.config.reload_all()
         self._reread()
