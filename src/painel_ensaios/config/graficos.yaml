@@ -9,14 +9,14 @@
 #   Painel sem nenhum sinal não aparece.
 # - sinais_y2 / unidade_y2: sinais e unidade do eixo direito.
 # - tracejado: sinais desenhados com linha tracejada.
-# - faixa_celulas: true desenha a faixa mín–máx e a mediana das células (T_cell_*),
-#   sem os sensores que fogem mais de "celulas_outlier_K" da mediana.
-#   É independente de "sinais": para ver cada célula, ponha "T_cell_*" em sinais
-#   (e false aqui se não quiser a faixa).
+# - faixa: lista de sinais (aceita * e nomes originais) desenhados como UMA faixa
+#   cinza do mínimo ao máximo entre eles, a cada instante. Sem "faixa" (ou vazia):
+#   nenhuma faixa. Os sinais da faixa não aparecem como linhas, a não ser que
+#   também estejam em "sinais".
+#   Opcionais: faixa_ignorar_desvio_K: 5  -> tira da faixa os sinais cuja mediana
+#              fica a mais de 5 K da mediana dos outros (ex. sensor solto)
+#              faixa_valida: [-30, 95]    -> valores fora disto não entram
 # - Os trechos com alerta aparecem pintados (vermelho = erro, laranja = aviso).
-
-celulas_outlier_K: 5            # a faixa das células ignora sensores que fogem mais que isto da mediana
-celulas_faixa_valida: [-30, 95] # valores fora disto não entram na faixa
 
 paineis:
   - chave: laco
@@ -28,7 +28,9 @@ paineis:
   - chave: bateria
     titulo: Bateria / tanque
     unidade: °C
-    faixa_celulas: true
+    faixa: ["T_cell_*"]
+    faixa_ignorar_desvio_K: 5
+    faixa_valida: [-30, 95]
     sinais: ["T_plate_*", T_tank_diag_L, T_tank_diag_C, T_tank_diag_P, T_bat_ctrl]
     tracejado: ["T_plate_*"]
   - chave: atuadores

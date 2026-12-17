@@ -161,7 +161,7 @@ qualquer campo do formulário para ver a explicação.</p>
 <li><code>duty_pct &gt;= duty_min_pct e flow_lpm &gt;= vazao_min_lpm</code></li>
 <li><code>abs(media_movel(T_heater_out - T_return, 120)) &lt;= 1</code></li>
 <li><code>media(dT_aquecedor) &gt;= aquecedor_subida_min_K</code> (numa regra de trechos: calculado em cada trecho)</li>
-<li><code>abs(mediana(x - mediana_celulas())) &lt;= celula_outlier_K</code> (com “para cada sinal” = <code>T_cell_*</code>)</li>
+<li><code>abs(mediana(x - mediana_de("T_cell_*"))) &lt;= celula_outlier_K</code> (com “para cada sinal” = <code>T_cell_*</code>)</li>
 </ul>
 <p>Em títulos e explicações, <code>{{expressão:.1f}}</code> mostra um valor calculado no trecho do alerta, e
 <code>{{rotulo}}</code> / <code>{{sinal}}</code> o sinal atual.</p>

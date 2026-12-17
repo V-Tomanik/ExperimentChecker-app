@@ -384,12 +384,37 @@ class PerfisTab(QtWidgets.QWidget):
         l2.addWidget(self.vars)
         split.addWidget(b1)
         split.addWidget(b2)
+        b3 = QtWidgets.QGroupBox("Funções e nomes que as expressões podem usar")
+        l3 = QtWidgets.QVBoxLayout(b3)
+        self.func_filter = QtWidgets.QLineEdit(placeholderText="filtrar (ex. mediana, derivada)…")
+        self.func_doc = QtWidgets.QTextBrowser()
+        self.func_filter.textChanged.connect(self._fill_funcs)
+        l3.addWidget(self.func_filter)
+        l3.addWidget(self.func_doc)
+        split.addWidget(b3)
+        split.setSizes([420, 520, 360])
+        self._fill_funcs("")
         lay.addWidget(split, 1)
         self.lbl_err = QtWidgets.QLabel()
         self.lbl_err.setStyleSheet("color:#b00")
         self.lbl_err.setWordWrap(True)
         lay.addWidget(self.lbl_err)
         self.s.changed.connect(self.fill)
+
+    def _fill_funcs(self, filtro):
+        f = str(filtro).strip().lower()
+        ok = lambda *t: not f or any(f in str(x).lower() for x in t)
+        linhas = "".join(f"<tr><td><code>{html.escape(sig)}</code></td><td>{html.escape(d)}</td></tr>"
+                         for nome, (sig, d) in expr.FUNCOES.items() if ok(nome, sig, d))
+        extra = "".join(f"<tr><td><code>{html.escape(k)}</code></td><td>{html.escape(v)}</td></tr>"
+                        for k, v in expr.VARIAVEIS_EXTRA.items() if ok(k, v))
+        self.func_doc.setHtml(
+            "<p style='margin:0'><small>Operadores: + − * / **, &lt; &lt;= &gt; &gt;= == !=, <code>e</code>, "
+            "<code>ou</code>, <code>não</code>. Sinais pelo nome (Configuração › Sinais). Funções que devolvem "
+            "<i>um número</i> resumem o trecho; as outras valem a cada instante.</small></p>"
+            f"<table border=1 cellspacing=0 cellpadding=3 width='100%'>{linhas}</table>"
+            + (f"<p style='margin:6px 0 2px'><b>Nomes prontos</b></p><table border=1 cellspacing=0 cellpadding=3 "
+               f"width='100%'>{extra}</table>" if extra else ""))
 
     def fill(self):
         p = self.s.prof
@@ -1052,10 +1077,14 @@ FILE_INFO = {
     "graficos": ("Gráficos",
                  "Os gráficos da área Ensaios e do relatório HTML.",
                  "<ul><li>Cada item de <code>paineis</code> é um gráfico, de cima para baixo.</li>"
-                 "<li><code>sinais</code> (eixo esquerdo) e <code>sinais_y2</code> (eixo direito) aceitam * e ? "
-                 "(ex. <code>T_plate_*</code>); sinais que o ensaio não tem são ignorados.</li>"
-                 "<li><code>tracejado</code>: sinais com linha tracejada; <code>faixa_celulas: true</code> desenha a "
-                 "faixa mín–máx e a mediana das células, sem as que fogem mais de <code>celulas_outlier_K</code>.</li>"
+                 "<li>O gráfico mostra <b>só</b> o que está no painel: <code>sinais</code> (eixo esquerdo), "
+                 "<code>sinais_y2</code> (eixo direito, só existe se houver sinais_y2) e <code>faixa</code>. Aceitam o "
+                 "nome do sinal ou o nome original da coluna, e * ou ? (ex. <code>T_plate_*</code>, <code>BT*</code>). "
+                 "Sinal que o ensaio não tem é ignorado; nome desconhecido aparece em cinza no título.</li>"
+                 "<li><code>faixa</code>: lista de sinais desenhados como uma faixa cinza mín–máx (ex. "
+                 "<code>[\"T_cell_*\"]</code>); sem ela, nenhuma faixa. Opcionais: <code>faixa_ignorar_desvio_K</code> "
+                 "(tira sensores que fogem da mediana) e <code>faixa_valida: [mín, máx]</code>.</li>"
+                 "<li><code>tracejado</code>: sinais com linha tracejada.</li>"
                  "<li><code>resumo</code>: sinais com mínimo e máximo no Resumo Excel.</li></ul>"),
 }
 

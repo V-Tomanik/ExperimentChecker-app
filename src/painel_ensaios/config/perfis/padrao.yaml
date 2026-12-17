@@ -57,7 +57,7 @@ parametros:
 variaveis:
   dT_aquecedor: T_heater_out - T_return
   aquecedor_ligado: duty_pct >= duty_min_pct e flow_lpm >= vazao_min_lpm
-  T_bateria: mediana_celulas(celula_outlier_K)
+  T_bateria: mediana_de("T_cell_*")
   repouso: >-
     maximo_de(abs(derivada(T_heater_out, 60)), abs(derivada(T_valve_in, 60)), abs(derivada(T_return, 60)),
     abs(derivada(T_cp_in, 60)), abs(derivada(T_cp_out, 60))) < offset_estabilidade_K_s
@@ -95,8 +95,8 @@ descricoes:
   offset_isotermico_K: "Discordância máxima entre sensores em repouso (K)"
   offset_janela_s: "Duração mínima (s) do repouso para comparar sensores"
   offset_estabilidade_K_s: "|dT/dt| máximo em repouso (K/s; 0,000833 = 0,05 K/min)"
-  celula_outlier_K: "Célula a mais disto (K) da mediana é ignorada na média"
-  celula_dispersao_K: "Dispersão máxima entre células (K)"
+  celula_outlier_K: "Célula cuja mediana fica a mais disto (K) da mediana das células é marcada (F07)"
+  celula_dispersao_K: "Dispersão máxima entre células (K): quantil 90 % − quantil 10 % (F08)"
   cold_plate_sinal_tol_K: "Tolerância (K) no sinal do ΔT da cold plate"
   vazao_constante_std: "Desvio-padrão abaixo do qual a vazão é 'constante' (medidor parado)"
   circ_subida_celulas_min_K: "Subida mínima das células (K) para julgar a circulação"
@@ -105,7 +105,7 @@ descricoes:
   circ_frac_circula: "Fração abaixo da qual há circulação"
   dT_aquecedor: "ΔT no aquecedor: saída − retorno (K)"
   aquecedor_ligado: "Verdadeiro quando duty e vazão passam dos mínimos"
-  T_bateria: "Mediana das células, sem as fora da curva (°C)"
+  T_bateria: "Mediana das células a cada instante (°C)"
   repouso: "Verdadeiro quando o laço está parado e estável"
   Tb_suave: "T_bateria suavizada (5 min)"
   Tin_suave: "Entrada da cold plate suavizada (5 min)"
@@ -388,9 +388,9 @@ regras:
     categoria: fisica
     para_cada: ["T_cell_*"]
     se: n_celulas >= 5
-    exigir: abs(mediana(x - mediana_celulas())) <= celula_outlier_K
+    exigir: abs(mediana(x - mediana_de("T_cell_*"))) <= celula_outlier_K
     mensagem: >-
-      Mediana {mediana(x - mediana_celulas()):+.1f} K em relação às demais células: sensor mal fixado, defeito ou
+      Mediana {mediana(x - mediana_de("T_cell_*")):+.1f} K em relação às demais células: sensor mal fixado, defeito ou
       célula com problema.
   - id: F08
     nome: Dispersão grande entre células
@@ -398,18 +398,18 @@ regras:
     nivel: aviso
     categoria: fisica
     se: n_celulas >= 5
-    valor: max_celulas(celula_outlier_K) - min_celulas(celula_outlier_K)
+    valor: quantil_de(0.9, "T_cell_*") - quantil_de(0.1, "T_cell_*")
     max: celula_dispersao_K
     duracao_s: 60
     um_alerta: true
-    mensagem: Diferença máx−mín acima de {celula_dispersao_K} K (sem contar sensores fora do padrão).
+    mensagem: Diferença entre os 10 % mais quentes e os 10 % mais frios das células acima de {celula_dispersao_K} K.
   - id: F09
     nome: ΔT da cold plate com sinal incoerente
     tipo: condicao
     nivel: aviso
     categoria: fisica
     se: com_bateria e n_celulas >= 5
-    quando: flow_lpm >= maximo(1, vazao_min_lpm) e mediana_celulas() > T_cp_in + 2
+    quando: flow_lpm >= maximo(1, vazao_min_lpm) e T_bateria > T_cp_in + 2
     exigir: media_movel(T_cp_out - T_cp_in, 120) >= -cold_plate_sinal_tol_K
     duracao_s: 300
     um_alerta: true
@@ -421,7 +421,7 @@ regras:
     nivel: aviso
     categoria: fisica
     se: com_bateria e n_celulas >= 5
-    quando: flow_lpm >= maximo(1, vazao_min_lpm) e mediana_celulas() < T_cp_in - 2
+    quando: flow_lpm >= maximo(1, vazao_min_lpm) e T_bateria < T_cp_in - 2
     exigir: media_movel(T_cp_out - T_cp_in, 120) <= cold_plate_sinal_tol_K
     duracao_s: 300
     um_alerta: true

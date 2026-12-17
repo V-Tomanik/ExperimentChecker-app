@@ -160,3 +160,13 @@ def test_graficos_accept_original_names(tmp_tests):
     p = panels.build(rep)
     assert len(p) == 1 and [t.name for t in p[0].traces][:2] == ["Célula 1", "Célula 2"]
     assert p[0].ausentes == ["nada"]
+
+
+def test_pattern_functions(tmp_tests):
+    e = _load(tmp_tests, "a101")
+    ev = expr.Evaluator(e)
+    med = ev.eval_num('mediana_de("T_cell_*")')
+    assert np.nanmax(np.abs(med - e.df[[c for c in e.df if c.startswith("T_cell_")]].median(axis=1))) < 1e-9
+    assert ev.eval_num('quantil_de(0.9, "T_cell_*") - quantil_de(0.1, "T_cell_*")').min() >= 0
+    with pytest.raises(expr.ExprError):
+        expr.parse('media("T_cell_*")')

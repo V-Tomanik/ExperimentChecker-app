@@ -414,6 +414,8 @@ class MainWindow(QtWidgets.QMainWindow):
         bar.addWidget(self.cmb_perfil)
         self.lbl_perfil = QtWidgets.QLabel("")
         self.lbl_perfil.setStyleSheet("color:#a65f00")
+        self.lbl_perfil.setTextFormat(QtCore.Qt.RichText)
+        self.lbl_perfil.linkActivated.connect(lambda _: self._profile_problems())
         bar.addWidget(self.lbl_perfil)
         bar.addStretch(1)
         vl.addLayout(bar)
@@ -679,20 +681,77 @@ class MainWindow(QtWidgets.QMainWindow):
     def _fill_profile_combo(self, keep=None):
         keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", "Padrão")
         self.cmb_perfil.clear()
-        ruins = []
+        self._ruins = []
         for p in profiles.list_profiles():
             if not p.erros:
                 self.cmb_perfil.addItem(p.nome, p.nome)
             else:
-                ruins.append(p.nome)
+                self._ruins.append(p)
         if hasattr(self, "lbl_perfil"):
+            n = len(self._ruins)
             self.lbl_perfil.setText(
-                f"⚠ perfil com erros, não listado: {', '.join(ruins)} (corrija ou exclua em Configuração › Perfis)"
-                if ruins else "")
+                f"⚠ {n} arquivo(s) de perfil antigo(s) com erros na sua pasta de configuração. "
+                "<a href='#'>Ver e resolver…</a>" if n else "")
         i = self.cmb_perfil.findData(keep)
         if i < 0:
             i = self.cmb_perfil.findData("Padrão")
         self.cmb_perfil.setCurrentIndex(max(0, i))
+
+    def _profile_problems(self):
+        ruins = getattr(self, "_ruins", [])
+        if not ruins:
+            return
+        dlg = QtWidgets.QDialog(self)
+        dlg.setWindowTitle("Perfis com erros")
+        dlg.resize(760, 460)
+        lay = QtWidgets.QVBoxLayout(dlg)
+        txt = QtWidgets.QTextBrowser()
+        partes = ["<p>Estes arquivos de perfil estão na <b>sua pasta de configuração</b> e usam regras ou funções "
+                  "que não existem nesta versão do app (normalmente é uma cópia do Padrão salva por uma versão "
+                  "antiga). Por isso não aparecem na lista. O perfil <b>Padrão</b> do app continua funcionando.</p>"
+                  "<p>Se você não mudou nada de importante nele, <b>exclua</b> o arquivo. Se mudou, abra em "
+                  "Configuração › Perfis e corrija as regras listadas.</p>"]
+        for p in ruins:
+            partes.append(f"<h3>{html.escape(p.nome)}</h3><p><code>{html.escape(str(p.path))}</code></p><ul>"
+                          + "".join(f"<li>{html.escape(e)}</li>" for e in p.erros[:40]) + "</ul>")
+        txt.setHtml("".join(partes))
+        lay.addWidget(txt)
+        bb = QtWidgets.QDialogButtonBox()
+        b_del = bb.addButton("Excluir esse(s) arquivo(s)", QtWidgets.QDialogButtonBox.DestructiveRole)
+        b_open = bb.addButton("Abrir em Configuração › Perfis", QtWidgets.QDialogButtonBox.ActionRole)
+        bb.addButton("Fechar", QtWidgets.QDialogButtonBox.RejectRole)
+        lay.addWidget(bb)
+        bb.rejected.connect(dlg.reject)
+
+        def excluir():
+            ok = QtWidgets.QMessageBox.question(
+                dlg, "Excluir", "Excluir " + ", ".join(str(p.path.name) for p in ruins) + "?\n"
+                "O perfil Padrão do app continua disponível.")
+            if ok != QtWidgets.QMessageBox.Yes:
+                return
+            for p in ruins:
+                try:
+                    profiles.delete(p)
+                except OSError as ex:
+                    QtWidgets.QMessageBox.warning(dlg, "Excluir", f"Não foi possível excluir {p.path}: {ex}")
+            dlg.accept()
+            self.config.reload_all()
+            self._on_profiles_changed(None)
+
+        def abrir():
+            dlg.accept()
+            self.main.setCurrentWidget(self.config)
+            self.config.tabs.setCurrentWidget(self.config.perfis)
+            if hasattr(self.config, "bar"):
+                cmb = getattr(self.config.bar, "cmb", None)
+                if cmb is not None:
+                    i = next((k for k in range(cmb.count()) if ruins[0].nome in cmb.itemText(k)), -1)
+                    if i >= 0:
+                        cmb.setCurrentIndex(i)
+
+        b_del.clicked.connect(excluir)
+        b_open.clicked.connect(abrir)
+        dlg.exec()
 
     def rerun_checks(self):
         """Roda de novo as regras nos ensaios já lidos (sem ler os arquivos)."""

@@ -5,7 +5,7 @@ Exemplos::
     duty_pct > duty_min_pct e flow_lpm > vazao_min_lpm
     abs(T_cp_out - T_cp_in) < 0.3
     derivada(media_movel(T_heater_out, 60)) > 0.01
-    mediana(x - mediana_celulas())          # x = sinal atual numa regra "para cada"
+    mediana(x - mediana_de("T_cell_*"))     # x = sinal atual numa regra "para cada"
 
 Só são aceitos: números, nomes (sinais, parâmetros, variáveis do perfil),
 operadores (+ − × ÷ **, comparações, e/ou/não) e as funções de FUNCOES.
@@ -19,6 +19,7 @@ olham as amostras desse trecho.
 from __future__ import annotations
 
 import ast
+import fnmatch
 import re
 import warnings
 
@@ -50,14 +51,14 @@ FUNCOES = {
     "se": ("se(cond, a, b)", "a onde cond é verdadeira, senão b"),
     "maximo": ("maximo(a, b, …)", "máximo ponto a ponto entre os argumentos"),
     "minimo": ("minimo(a, b, …)", "mínimo ponto a ponto entre os argumentos"),
-    "mediana_celulas": ("mediana_celulas() ou mediana_celulas(lim)",
-                        "mediana das células a cada instante; com lim, sem as células que fogem mais de lim K"),
-    "max_celulas": ("max_celulas() ou max_celulas(lim)", "maior célula a cada instante (com lim: sem as que fogem)"),
-    "min_celulas": ("min_celulas() ou min_celulas(lim)", "menor célula a cada instante (com lim: sem as que fogem)"),
-    "mediana_de": ("mediana_de(a, b, …)", "mediana ponto a ponto; sinais que o ensaio não tem são ignorados"),
-    "maximo_de": ("maximo_de(a, b, …)", "máximo ponto a ponto; sinais ausentes são ignorados"),
-    "minimo_de": ("minimo_de(a, b, …)", "mínimo ponto a ponto; sinais ausentes são ignorados"),
-    "existentes": ("existentes(a, b, …)", "quantos dos sinais o ensaio tem"),
+    "mediana_de": ("mediana_de(a, b, …)", "mediana entre vários sinais, a cada instante. Aceita padrões entre "
+                   "aspas, ex. mediana_de(\"T_cell_*\"). Sinais que o ensaio não tem são ignorados"),
+    "media_de": ("media_de(a, b, …)", "média entre vários sinais, a cada instante (aceita \"padrão*\")"),
+    "maximo_de": ("maximo_de(a, b, …)", "máximo entre vários sinais, a cada instante (aceita \"padrão*\")"),
+    "minimo_de": ("minimo_de(a, b, …)", "mínimo entre vários sinais, a cada instante (aceita \"padrão*\")"),
+    "quantil_de": ("quantil_de(q, a, b, …)", "quantil q (0 a 1) entre vários sinais, a cada instante, ex. "
+                   "quantil_de(0.9, \"T_cell_*\")"),
+    "existentes": ("existentes(a, b, …)", "quantos dos sinais o ensaio tem (aceita \"padrão*\")"),
     "existe": ("existe(sinal)", "1 se o ensaio tem o sinal, 0 se não"),
     "se_existir": ("se_existir(a, b)", "a se o ensaio tem a; senão b"),
     "sentinelas": ("sentinelas(sinal)", "quantas amostras do sinal eram valor sentinela (ex. 9,9e37) e foram descartadas"),
@@ -78,14 +79,15 @@ FUNCOES = {
 # funções cujos argumentos são NOMES (não valores)
 _NAME_FUNCS = {"existe", "existentes", "sentinelas"}
 # funções que toleram sinais ausentes nos argumentos
-_LENIENT = {"mediana_de", "maximo_de", "minimo_de", "se_existir"}
+_LENIENT = {"mediana_de", "media_de", "maximo_de", "minimo_de", "quantil_de", "se_existir"}
+_PATTERN_FUNCS = {"mediana_de", "media_de", "maximo_de", "minimo_de", "quantil_de", "existentes"}
 
 VARIAVEIS_EXTRA = {
     "x": "o sinal atual, numa regra com “para cada sinal”",
     "t / t_min": "tempo desde o início [s] / [min]",
     "dt": "intervalo até a amostra seguinte [s]",
     "duracao_ensaio": "duração do ensaio [s]",
-    "n_amostras / n_celulas": "número de amostras / de sensores de célula",
+    "n_amostras / n_celulas": "número de amostras / de sensores de célula (T_cell_*) com dados",
     "com_bateria": "1 se o ensaio tem colunas de células (T_cell_…) com dados, 0 se não",
     "<parâmetro>": "qualquer parâmetro do perfil (ex. vazao_min_lpm)",
     "<variável>": "qualquer variável do perfil (expressão com nome)",
@@ -123,10 +125,16 @@ def parse(text) -> ast.Expression:
                 raise ExprError(f"função desconhecida: {nome}")
             if node.keywords:
                 raise ExprError("use argumentos sem nome, ex. media_movel(x, 60)")
-            if node.func.id in _NAME_FUNCS and not all(isinstance(a, ast.Name) for a in node.args):
+            if node.func.id in _NAME_FUNCS and not all(
+                    isinstance(a, ast.Name) or (isinstance(a, ast.Constant) and isinstance(a.value, str)
+                                                and node.func.id in _PATTERN_FUNCS) for a in node.args):
                 raise ExprError(f"{node.func.id}: os argumentos são nomes de sinais/elementos")
-        if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, bool)):
-            raise ExprError("só números são aceitos como constantes")
+    textos = {id(a) for n in ast.walk(tree) if isinstance(n, ast.Call) and n.func.id in _PATTERN_FUNCS
+              for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, bool)) and id(node) not in textos:
+            raise ExprError("só números são aceitos como constantes (texto só como padrão de sinais em "
+                            "mediana_de, maximo_de… ex. \"T_cell_*\")")
     return tree
 
 
@@ -315,20 +323,41 @@ class Evaluator:
             return self._call(n.func.id, n.args)
         raise ExprError(f"elemento não suportado: {type(n).__name__}")
 
+    def _expand_args(self, nodes) -> list:
+        """Argumentos de texto ("T_cell_*") viram os sinais do ensaio que casam com o padrão."""
+        out = []
+        cols = [c for c in self.e.df.columns if c != "t_s"]
+        for a in nodes:
+            if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                hits = sorted(c for c in cols if fnmatch.fnmatchcase(c, a.value) and self.e.df[c].notna().any())
+                if not hits:
+                    raise MissingSignal(f"nenhum sinal casa com \"{a.value}\"")
+                out += hits
+            else:
+                out.append(a)
+        return out
+
     def _arg_name(self, a) -> str:
         return self.current if (a.id == "x" and self.current) else a.id
 
     def _call(self, fn, nodes):
         if fn in _NAME_FUNCS:
-            nms = [self._arg_name(a) for a in nodes]
+            nms = [self._arg_name(a) if isinstance(a, ast.Name) else a.value for a in nodes]
             if fn == "existe":
                 return float(self.has(nms[0]))
             if fn == "existentes":
-                return float(sum(self.has(x) for x in nms))
+                return float(sum(self.has(x) for x in self._expand_args(nodes)))
             if fn == "sentinelas":
                 return float(self.e.sentinels.get(nms[0], 0))
         if fn in _LENIENT:
             vals = []
+            q = None
+            if fn == "quantil_de":
+                if not nodes:
+                    raise ExprError("quantil_de(q, a, b, …)")
+                q = float(self._ev(nodes[0]))
+                nodes = nodes[1:]
+            nodes = [ast.Name(id=n, ctx=ast.Load()) if isinstance(n, str) else n for n in self._expand_args(nodes)]
             for a in nodes:
                 try:
                     v = self._ev(a)
@@ -340,7 +369,12 @@ class Evaluator:
             if not vals:
                 raise MissingSignal("nenhum dos sinais de " + fn)
             arr = np.vstack([np.broadcast_to(np.asarray(v, float), (self.n,)) for v in vals])
-            return {"mediana_de": np.nanmedian, "maximo_de": np.nanmax, "minimo_de": np.nanmin}[fn](arr, axis=0)
+            with np.errstate(all="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                if fn == "quantil_de":
+                    return np.nanquantile(arr, q, axis=0)
+                return {"mediana_de": np.nanmedian, "media_de": np.nanmean, "maximo_de": np.nanmax,
+                        "minimo_de": np.nanmin}[fn](arr, axis=0)
         args = [self._ev(a) for a in nodes]
         try:
             return getattr(self, f"_f_{fn}")(*args)
@@ -403,28 +437,6 @@ class Evaluator:
     def _f_minimo(*a):
         return np.fmin.reduce(np.broadcast_arrays(*[np.asarray(v, float) for v in a]))
 
-    def _cells(self, lim=None):
-        df = self.e.df
-        cells = [c for c in schema.cell_columns(df) if df[c].notna().any()]
-        if not cells:
-            raise MissingSignal("temperaturas de célula")
-        sub = df[cells]
-        if lim is not None:
-            dev = sub.sub(sub.median(axis=1), axis=0).median()
-            good = [c for c in cells if abs(dev[c]) <= float(lim)]
-            sub = df[good or cells]
-        return sub
-
-    def _f_mediana_celulas(self, lim=None):
-        return self._cells(lim).median(axis=1).to_numpy(dtype=float)
-
-    def _f_max_celulas(self, lim=None):
-        return self._cells(lim).max(axis=1).to_numpy(dtype=float)
-
-    def _f_min_celulas(self, lim=None):
-        return self._cells(lim).min(axis=1).to_numpy(dtype=float)
-
-    # ------------------------------------------------------------------ resumos
     def _f_media(self, x):
         v = self._sel(x)
         return float(np.mean(v)) if len(v) else np.nan

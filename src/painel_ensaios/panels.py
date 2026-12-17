@@ -31,16 +31,12 @@ class Panel:
     ausentes: list = field(default_factory=list)   # nomes do graficos.yaml que não existem (nem sinal nem coluna)
 
 
-def robust_cells(df, cells, limit_K: float | None = None):
-    """Separa sensores de célula coerentes dos que fogem da mediana."""
-    from . import config
-    if limit_K is None:
-        limit_K = float(config.load("graficos").get("celulas_outlier_K", 5))
-    sub = df[cells]
+def _robust(df, cols, limit_K):
+    """Separa as colunas que acompanham a mediana das que fogem mais de limit_K."""
+    sub = df[cols]
     dev = sub.sub(sub.median(axis=1), axis=0).median()
-    good = [c for c in cells if abs(dev[c]) <= limit_K and sub[c].notna().any()]
-    bad = [c for c in cells if c not in good and sub[c].notna().any()]
-    return (good or cells), bad
+    good = [c for c in cols if abs(dev[c]) <= limit_K]
+    return (good or cols), [c for c in cols if c not in good]
 
 
 def _tr(e, sig, **kw) -> Trace:
@@ -99,16 +95,23 @@ def build(rep: Report) -> list[Panel]:
         title = spec.get("titulo", spec.get("chave", ""))
         p = Panel(spec.get("chave", title), title, spec.get("unidade", ""), y2label=spec.get("unidade_y2", ""))
         dash = spec.get("tracejado") or []
-        if spec.get("faixa_celulas"):
-            cells = schema.cell_columns(e.df)
-            if len(cells) >= 3:
-                good, bad = robust_cells(e.df, cells, gcfg.get("celulas_outlier_K"))
-                lo, hi = gcfg.get("celulas_faixa_valida", [-1e9, 1e9])
-                sub = e.df[good].where((e.df[good] > lo) & (e.df[good] < hi))
-                nome = "Células (mín–máx)" + (f", sem {', '.join(c.replace('T_cell_', 'BT') for c in bad)}"
-                                              if bad else "")
+        faixa = spec.get("faixa")
+        if faixa is None and spec.get("faixa_celulas") is True:      # formato antigo
+            faixa = ["T_cell_*"]
+        if faixa:
+            cols = _expand(e, faixa if isinstance(faixa, list) else [faixa], p.ausentes)
+            if len(cols) >= 2:
+                tirados = []
+                if spec.get("faixa_ignorar_desvio_K") is not None:
+                    cols, tirados = _robust(e.df, cols, float(spec["faixa_ignorar_desvio_K"]))
+                sub = e.df[cols]
+                if spec.get("faixa_valida"):
+                    lo, hi = spec["faixa_valida"]
+                    sub = sub.where((sub > lo) & (sub < hi))
+                nome = f"Faixa mín–máx ({len(cols)} sinais)"
+                if tirados:
+                    nome += ", sem " + ", ".join(schema.signal_info(c).label for c in tirados)
                 p.band = (nome, sub.min(axis=1).to_numpy(), sub.max(axis=1).to_numpy())
-                p.traces.append(Trace("Células (mediana)", sub.median(axis=1).to_numpy(), "°C"))
         for s in _expand(e, spec.get("sinais"), p.ausentes):
             p.traces.append(_tr(e, s, dash=_dashed(s, dash)))
         for s in _expand(e, spec.get("sinais_y2"), p.ausentes):
