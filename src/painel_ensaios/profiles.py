@@ -12,7 +12,7 @@ Formato::
     parametros:                 # limites com nome, usados nas expressões
       vazao_min_lpm: 0.3
     variaveis:                  # expressões com nome, reutilizáveis
-      aquecedor_ligado: duty_pct >= 10 e flow_lpm >= vazao_min_lpm
+      aquecedor_ligado: duty_pct >= 10 and flow_lpm >= vazao_min_lpm
     regras:                     # ver rules.py (tipos) e a aba Ajuda
       - {id: U01, nome: ..., tipo: faixa, valor: T_heater_out, max: 70, nivel: erro}
     descricoes:                 # textos mostrados ao lado de parâmetros e variáveis
@@ -110,6 +110,29 @@ def validate(data: dict) -> list[str]:
         if k in data and data[k] is not None and not isinstance(data[k], dict):
             errs.append(f"'{k}' deve ser um dicionário")
     return errs
+
+
+def uso(data: dict) -> dict[str, list[str]]:
+    """Onde cada parâmetro e variável aparece: códigos das regras (expressões e mensagens)
+    e nomes das variáveis/parâmetros que o usam. Lista vazia = não usado."""
+    par = dict(data.get("parametros") or {})
+    var = dict(data.get("variaveis") or {})
+    nomes = list(par) + [v for v in var if v not in par]
+    pats = {n: re.compile(rf"(?<![\w.]){re.escape(str(n))}(?!\w)") for n in nomes}
+    out: dict[str, list[str]] = {n: [] for n in nomes}
+    for r in data.get("regras") or []:
+        if not isinstance(r, dict):
+            continue
+        txt = " ".join(str(v) for k, v in r.items() if k not in ("id", "nome", "categoria", "nivel", "tipo"))
+        rid = str(r.get("id", "?")) + ("" if r.get("ativa", True) else " (desligada)")
+        for n, pat in pats.items():
+            if pat.search(txt):
+                out[n].append(rid)
+    for k, v in list(par.items()) + list(var.items()):
+        for n, pat in pats.items():
+            if n != k and pat.search(str(v)):
+                out[n].append(str(k))
+    return out
 
 
 def _ident(k) -> bool:

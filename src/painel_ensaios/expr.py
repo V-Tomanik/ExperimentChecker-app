@@ -2,7 +2,7 @@
 
 Exemplos::
 
-    duty_pct > duty_min_pct e flow_lpm > vazao_min_lpm
+    duty_pct > duty_min_pct and flow_lpm > vazao_min_lpm
     abs(T_cp_out - T_cp_in) < 0.3
     derivada(media_movel(T_heater_out, 60)) > 0.01
     mediana(x - mediana_de("T_cell_*"))     # x = sinal atual numa regra "para cada"
@@ -93,7 +93,20 @@ VARIAVEIS_EXTRA = {
     "<variável>": "qualquer variável do perfil (expressão com nome)",
 }
 
-_WORDS = [(r"\bnão\b|\bnao\b", " not "), (r"\be\b", " and "), (r"\bou\b", " or ")]
+# Lógica no estilo Python (and, or, not). Também aceitos: !, &&, || e, por compatibilidade
+# com perfis antigos, as palavras e / ou / não.
+_WORDS = [(r"&&", " and "), (r"\|\|", " or "), (r"!(?!=)", " not "),
+          (r"\bnão\b|\bnao\b", " not "), (r"\be\b", " and "), (r"\bou\b", " or "),
+          (r"\bverdadeiro\b", " True "), (r"\bfalso\b", " False ")]
+OPERADORES = [
+    ("+  -  *  /  **  %", "aritmética (** = potência, % = resto)"),
+    ("<  <=  >  >=  ==  !=", "comparações (ponto a ponto); também ≤ ≥ ≠"),
+    ("and   (ou &&)", "e lógico: a and b"),
+    ("or    (ou ||)", "ou lógico: a or b"),
+    ("not   (ou !)", "negação: not a, !a, not (a and b)"),
+    ("True / False", "verdadeiro / falso"),
+    ("( )", "agrupa: not (a or b) and c"),
+]
 _ALLOWED = (ast.Expression, ast.BoolOp, ast.BinOp, ast.UnaryOp, ast.Compare, ast.Call, ast.Name, ast.Load,
             ast.Constant, ast.And, ast.Or, ast.Not, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
             ast.USub, ast.UAdd, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq, ast.NotEq)

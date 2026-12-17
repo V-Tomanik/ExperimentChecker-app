@@ -105,7 +105,8 @@ class ImportPanel(QtWidgets.QWidget):
             "A <b>importação</b> junta os arquivos do ensaio (uma tabela por <i>fonte de dados</i>) num "
             "<b>dataset unificado</b>, gravado na própria pasta do ensaio: <code>&lt;ensaio&gt;_unifiedDataset"
             ".csv</code> (usado pela Validação), <code>.mat</code> (MATLAB) e <code>.yaml</code> (receita).",
-            "<ol style='margin:0'><li>Cada fonte é alinhada pela variação de V_mod (ou da vazão) comparada com a principal ou "
+            "<ol style='margin:0'><li>Escolha a <i>Fonte principal</i>: a referência de tempo do dataset "
+            "(padrão: a da receita ou a marcada em Configuração › Leitura).</li><li>Cada fonte é alinhada pela variação de V_mod (ou da vazão) comparada com a principal ou "
             "com outra fonte já alinhada; sem sinal em comum, vale o relógio dos arquivos (coluna <i>Automático</i>). "
             "Confira nos gráficos (tensão em cima, |corrente| de carga/descarga embaixo) e corrija em "
             "<i>Ajuste manual</i> se precisar.</li>"
@@ -120,6 +121,32 @@ class ImportPanel(QtWidgets.QWidget):
         self.lbl.setWordWrap(True)
         self.lbl.setTextFormat(QtCore.Qt.RichText)
         outer.addWidget(self.lbl)
+
+        # avisos do alinhamento numa sanfona (fechada por padrão: ocupam muito espaço)
+        self.btn_avisos = QtWidgets.QToolButton()
+        self.btn_avisos.setCheckable(True)
+        self.btn_avisos.setChecked(False)
+        self.btn_avisos.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        self.btn_avisos.setArrowType(QtCore.Qt.RightArrow)
+        self.btn_avisos.setAutoRaise(True)
+        self.btn_avisos.setStyleSheet("QToolButton { color: #a65f00; font-weight: bold; }")
+        self.btn_avisos.setToolTip("Clique para mostrar ou ocultar os avisos do alinhamento")
+        self.btn_avisos.toggled.connect(self._toggle_avisos)
+        self.lbl_avisos = QtWidgets.QLabel()
+        self.lbl_avisos.setWordWrap(True)
+        self.lbl_avisos.setTextFormat(QtCore.Qt.RichText)
+        self.lbl_avisos.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.lbl_avisos.setContentsMargins(18, 0, 0, 4)
+        self.lbl_avisos.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
+        self.scr_avisos = QtWidgets.QScrollArea()
+        self.scr_avisos.setWidget(self.lbl_avisos)
+        self.scr_avisos.setWidgetResizable(True)
+        self.scr_avisos.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scr_avisos.setMaximumHeight(180)
+        self.scr_avisos.hide()
+        self.btn_avisos.hide()
+        outer.addWidget(self.btn_avisos)
+        outer.addWidget(self.scr_avisos)
 
         split = QtWidgets.QSplitter(QtCore.Qt.Vertical)
         outer.addWidget(split, 1)
@@ -165,6 +192,16 @@ class ImportPanel(QtWidgets.QWidget):
         gl.addWidget(self.table)
 
         row = QtWidgets.QHBoxLayout()
+        row.addWidget(QtWidgets.QLabel("Fonte principal:"))
+        self.cmb_principal = QtWidgets.QComboBox()
+        self.cmb_principal.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
+        self.cmb_principal.setToolTip(
+            "Fonte usada como referência de tempo: as outras são alinhadas com ela e os cortes ficam no "
+            "tempo dela. Ao trocar, o alinhamento é recalculado e os cortes e ajustes manuais são zerados.\n"
+            "Padrão: a da receita; sem receita, a marcada como principal em Configuração › Leitura.")
+        self.cmb_principal.activated.connect(self._trocar_principal)
+        row.addWidget(self.cmb_principal)
+        row.addSpacing(16)
         row.addWidget(QtWidgets.QLabel("Conferir com:"))
         self.cmb_sinal = QtWidgets.QComboBox()
         self.cmb_sinal.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
@@ -231,7 +268,7 @@ class ImportPanel(QtWidgets.QWidget):
             s.valueChanged.connect(self._from_spins)
 
     def _set_enabled(self, on: bool):
-        for w in (self.ed_desc, self.ed_obs, self.table, self.cmb_sinal, self.sp_passo, self.sp_ini,
+        for w in (self.ed_desc, self.ed_obs, self.table, self.cmb_principal, self.cmb_sinal, self.sp_passo, self.sp_ini,
                   self.sp_fim, self.btn_auto, self.btn_gerar):
             w.setEnabled(on)
         self.btn_reler.setEnabled(self.ref is not None and self._thread is None)
@@ -258,6 +295,8 @@ class ImportPanel(QtWidgets.QWidget):
         self.plot_i.clear()
         self.ed_desc.clear()
         self.ed_obs.clear()
+        self.cmb_principal.clear()
+        self._avisos()
         self._set_enabled(False)
 
     def _status(self, extra=""):
@@ -274,24 +313,35 @@ class ImportPanel(QtWidgets.QWidget):
         self.lbl.setText(f"<b style='font-size:13pt'>{html.escape(self.ref.name)}</b><br>{st}"
                          + (f"<br>{extra}" if extra else ""))
 
-    def analisar(self, force=False):
+    def analisar(self, force=False, principal=None):
         if self.ref is None or self._thread is not None:
             return
         self._pendente = False
+        manter = None
         if force:
+            if self.imp is not None:   # o que foi digitado e ainda não gravado
+                manter = (self.ed_desc.text(), self.ed_obs.toPlainText(), self.sp_passo.value())
+                principal = principal or self.imp.principal.nome
             self.imp = None
         ref, orion = self.ref, self.with_orion
         self._status("Lendo as fontes e calculando o alinhamento…")
+        self._avisos()
         self._set_enabled(False)
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.BusyCursor)
-        self._thread = rodar(self, lambda say: ingest.planejar(ref, orion, say),
-                             lambda res: self._planejado(ref, res), self.mensagem.emit)
+        self._thread = rodar(self, lambda say: ingest.planejar(ref, orion, say, principal),
+                             lambda res: self._planejado(ref, res, manter), self.mensagem.emit)
+
+    def _trocar_principal(self, idx):
+        nome = self.cmb_principal.itemData(idx)
+        if self.imp is None or not nome or nome == self.imp.principal.nome:
+            return
+        self.analisar(force=True, principal=nome)
 
     def _fim_thread(self):
         QtWidgets.QApplication.restoreOverrideCursor()
         self._thread = None
 
-    def _planejado(self, ref, res):
+    def _planejado(self, ref, res, manter=None):
         self._fim_thread()
         if self.ref is None or ref.key != self.ref.key:
             self._pendente = True
@@ -303,23 +353,49 @@ class ImportPanel(QtWidgets.QWidget):
             self.btn_reler.setEnabled(True)
             return
         self.imp = res
+        if manter is not None:
+            res.descricao, res.observacoes, res.passo_s = manter
         self._fill()
-        self._status(self._avisos_html())
+        self._status()
+        self._avisos()
         self._set_enabled(True)
         self.mensagem.emit(f"{ref.name}: {len(res.fontes)} fonte(s) lidas")
 
-    def _avisos_html(self):
-        if not self.imp or not self.imp.alertas:
-            return ""
-        return "".join(f"<span style='color:#a65f00'><b>⚠ {html.escape(a)}</b></span><br>"
-                       f"<span style='color:#555; font-size:9pt'>{html.escape(b)}</span><br>"
-                       for a, b in self.imp.alertas)
+    def _avisos(self):
+        """Atualiza a sanfona de avisos do alinhamento."""
+        al = list(self.imp.alertas) if self.imp else []
+        if not al:
+            self.btn_avisos.hide()
+            self.scr_avisos.hide()
+            return
+        n = len(al)
+        self.btn_avisos.setText(f"{n} aviso{'s' if n > 1 else ''} do alinhamento: "
+                                + "; ".join(a for a, _ in al)[:140]
+                                + ("…" if len("; ".join(a for a, _ in al)) > 140 else ""))
+        self.lbl_avisos.setText("".join(
+            f"<span style='color:#a65f00'><b>⚠ {html.escape(a)}</b></span><br>"
+            f"<span style='color:#555; font-size:9pt'>{html.escape(b)}</span><br>" for a, b in al))
+        self.btn_avisos.show()
+        self._toggle_avisos(self.btn_avisos.isChecked())
+
+    def _toggle_avisos(self, aberto):
+        self.btn_avisos.setArrowType(QtCore.Qt.DownArrow if aberto else QtCore.Qt.RightArrow)
+        aberto = aberto and not self.btn_avisos.isHidden()
+        if aberto:
+            w = max(200, self.scr_avisos.viewport().width() or self.width() - 30)
+            self.scr_avisos.setFixedHeight(min(180, self.lbl_avisos.heightForWidth(w) + 8))
+        self.scr_avisos.setVisible(aberto)
 
     def _fill(self):
         imp = self.imp
         self._carregando = True
         self.ed_desc.setText(imp.descricao)
         self.ed_obs.setPlainText(imp.observacoes)
+        self.cmb_principal.clear()
+        for f in imp.fontes:
+            self.cmb_principal.addItem(f.nome, f.nome)
+            self.cmb_principal.setItemData(self.cmb_principal.count() - 1, f.path.name, QtCore.Qt.ToolTipRole)
+        self.cmb_principal.setCurrentIndex(0)
         self.table.setRowCount(len(imp.fontes))
         for r, f in enumerate(imp.fontes):
             it = QtWidgets.QTableWidgetItem()
@@ -501,6 +577,7 @@ class ImportPanel(QtWidgets.QWidget):
         if isinstance(res, Exception):
             QtWidgets.QMessageBox.critical(self, "Importação", f"Não foi possível gravar o dataset:\n{res}")
             return
-        self._status(self._avisos_html())
+        self._status()
+        self._avisos()
         self.mensagem.emit(f"Dataset unificado gravado: {res['csv']}")
         self.gerado.emit(ref)

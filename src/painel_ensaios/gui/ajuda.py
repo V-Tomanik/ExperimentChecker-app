@@ -156,9 +156,12 @@ qualquer campo do formulário para ver a explicação.</p>
 {_rules_types_html()}
 <h3>Expressões</h3>
 <p>Nomes de sinais, parâmetros e variáveis do perfil, números, <code>+ − * / **</code>,
-<code>&lt; &lt;= &gt; &gt;= == !=</code>, <code>e</code>, <code>ou</code>, <code>não</code>. Exemplos:</p>
+<code>&lt; &lt;= &gt; &gt;= == !=</code> e a lógica do Python: <code>and</code>, <code>or</code>, <code>not</code>
+(também aceitos <code>&amp;&amp;</code>, <code>||</code>, <code>!</code> e, em perfis antigos, <code>e</code>/<code>ou</code>/<code>não</code>).
+<code>True</code>/<code>False</code> = verdadeiro/falso. Exemplos:</p>
 <ul>
-<li><code>duty_pct &gt;= duty_min_pct e flow_lpm &gt;= vazao_min_lpm</code></li>
+<li><code>duty_pct &gt;= duty_min_pct and flow_lpm &gt;= vazao_min_lpm</code></li>
+<li><code>not (fluido_parado and medidor_sem_leitura)</code> &nbsp;(o mesmo que <code>!(fluido_parado &amp;&amp; medidor_sem_leitura)</code>)</li>
 <li><code>abs(media_movel(T_heater_out - T_return, 120)) &lt;= 1</code></li>
 <li><code>media(dT_aquecedor) &gt;= aquecedor_subida_min_K</code> (numa regra de trechos: calculado em cada trecho)</li>
 <li><code>abs(mediana(x - mediana_de("T_cell_*"))) &lt;= celula_outlier_K</code> (com “para cada sinal” = <code>T_cell_*</code>)</li>

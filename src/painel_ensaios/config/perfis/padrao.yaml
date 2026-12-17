@@ -13,7 +13,8 @@
 #   tipos; tudo o que é verificado está escrito aqui.
 # - descricoes: textos mostrados ao lado dos parâmetros e variáveis no app.
 # - Expressões: sinais (Configuração › Sinais), números, + - * / **, comparações,
-#   e / ou / não e as funções listadas na aba Ajuda.
+#   and / or / not (como em Python; também ! && ||) e as funções listadas na aba
+#   Ajuda e em Configuração › Perfis.
 # Para mudar: Configuração › Perfis › Duplicar (ou salve: o app grava uma cópia
 # deste arquivo na pasta de configuração; excluir a cópia volta a este).
 nome: Padrão
@@ -31,7 +32,7 @@ parametros:
   # laço
   vazao_min_lpm: 0.3             # abaixo disto considera vazão nula
   duty_min_pct: 10               # aquecedor "ligado" acima disto
-  duty_janela_s: 120             # por pelo menos este tempo
+  aquecedor_janela_s: 120             # por pelo menos este tempo
   aquecedor_subida_min_K: 0.3    # com o aquecedor ligado, a saída deve ficar ao menos isto acima do retorno
   aquecedor_duty_teste_pct: 20   # só julga trechos com duty médio a partir disto
   aquecedor_desligado_dT_K: 1.0  # |ΔT| no aquecedor com duty 0
@@ -39,9 +40,9 @@ parametros:
   valvula_aberta_pct: 50
   valvula_janela_s: 300
   valvula_dT_min_K: 0.2          # queda mínima do retorno com a válvula aberta
-  offset_isotermico_K: 0.3       # discordância entre sensores em repouso
-  offset_janela_s: 300
-  offset_estabilidade_K_s: 0.000833   # |dT/dt| máximo em repouso (0,05 K/min)
+  repouso_offset_max_K: 0.3       # discordância entre sensores em repouso
+  repouso_janela_s: 300
+  repouso_dTdt_max_K_s: 0.000833   # |dT/dt| máximo em repouso (0,05 K/min)
   # células e cold plate
   celula_outlier_K: 5.0
   celula_dispersao_K: 10.0
@@ -49,28 +50,28 @@ parametros:
   # circulação real vs. medidor
   vazao_constante_std: 0.05
   circ_subida_celulas_min_K: 8
-  circ_Tin_variacao_K: 3.0
+  circ_variacao_entrada_K: 3.0
   circ_frac_parado: 0.7
   circ_frac_circula: 0.5
 
 # Expressões com nome, usadas pelas regras abaixo.
 variaveis:
   dT_aquecedor: T_heater_out - T_return
-  aquecedor_ligado: duty_pct >= duty_min_pct e flow_lpm >= vazao_min_lpm
+  aquecedor_ligado: duty_pct >= duty_min_pct and flow_lpm >= vazao_min_lpm
   T_bateria: mediana_de("T_cell_*")
   repouso: >-
     maximo_de(abs(derivada(T_heater_out, 60)), abs(derivada(T_valve_in, 60)), abs(derivada(T_return, 60)),
-    abs(derivada(T_cp_in, 60)), abs(derivada(T_cp_out, 60))) < offset_estabilidade_K_s
-    e se_existir(duty_pct, 0) <= 0.5 e se_existir(valve_pct, 0) <= 0.5 e flow_lpm >= vazao_min_lpm
+    abs(derivada(T_cp_in, 60)), abs(derivada(T_cp_out, 60))) < repouso_dTdt_max_K_s
+    and se_existir(duty_pct, 0) <= 0.5 and se_existir(valve_pct, 0) <= 0.5 and flow_lpm >= vazao_min_lpm
   # circulação (F11)
-  Tb_suave: media_movel(T_bateria, 300)
-  Tin_suave: media_movel(T_cp_in, 300)
-  subida_celulas: maior(Tb_suave) - inicio(Tb_suave, 0.05)
-  variacao_entrada: amplitude(Tin_suave)
-  frac_gradiente: maior(Tb_suave - Tin_suave) / subida_celulas
-  fluido_parado: variacao_entrada < circ_Tin_variacao_K e frac_gradiente > circ_frac_parado
-  ha_circulacao: >-
-    não fluido_parado e (variacao_entrada >= circ_Tin_variacao_K ou frac_gradiente < circ_frac_circula)
+  T_bateria_suave: media_movel(T_bateria, 300)
+  T_entrada_cp_suave: media_movel(T_cp_in, 300)
+  subida_celulas: maior(T_bateria_suave) - inicio(T_bateria_suave, 0.05)
+  variacao_entrada: amplitude(T_entrada_cp_suave)
+  fracao_gradiente: maior(T_bateria_suave - T_entrada_cp_suave) / subida_celulas
+  fluido_parado: variacao_entrada < circ_variacao_entrada_K and fracao_gradiente > circ_frac_parado
+  indicio_circulacao: >-
+    not fluido_parado and (variacao_entrada >= circ_variacao_entrada_K or fracao_gradiente < circ_frac_circula)
   medidor_sem_leitura: mediana(flow_lpm) <= vazao_min_lpm
 
 
@@ -86,34 +87,34 @@ descricoes:
   coluna_zerada_frac: "Fração de zeros a partir da qual a coluna é 'zerada'"
   vazao_min_lpm: "Abaixo disto (L/min) a vazão conta como nula"
   duty_min_pct: "Duty (%) a partir do qual o aquecedor conta como ligado"
-  duty_janela_s: "Tempo mínimo (s) com o aquecedor ligado para julgar a resposta"
+  aquecedor_janela_s: "Tempo mínimo (s) com o aquecedor ligado para julgar a resposta"
   aquecedor_desligado_dT_K: "|ΔT| máximo no aquecedor com duty 0 (K)"
   bomba_ligada_hz: "Frequência do motor (Hz) a partir da qual a bomba conta como ligada"
   valvula_aberta_pct: "Abertura (%) da válvula do chiller considerada aberta"
   valvula_janela_s: "Tempo mínimo (s) com a válvula aberta para julgar o efeito"
   valvula_dT_min_K: "Queda mínima do retorno (K) com a válvula aberta"
-  offset_isotermico_K: "Discordância máxima entre sensores em repouso (K)"
-  offset_janela_s: "Duração mínima (s) do repouso para comparar sensores"
-  offset_estabilidade_K_s: "|dT/dt| máximo em repouso (K/s; 0,000833 = 0,05 K/min)"
+  repouso_offset_max_K: "Discordância máxima entre sensores em repouso (K)"
+  repouso_janela_s: "Duração mínima (s) do repouso para comparar sensores"
+  repouso_dTdt_max_K_s: "|dT/dt| máximo em repouso (K/s; 0,000833 = 0,05 K/min)"
   celula_outlier_K: "Célula cuja mediana fica a mais disto (K) da mediana das células é marcada (F07)"
   celula_dispersao_K: "Dispersão máxima entre células (K): quantil 90 % − quantil 10 % (F08)"
   cold_plate_sinal_tol_K: "Tolerância (K) no sinal do ΔT da cold plate"
   vazao_constante_std: "Desvio-padrão abaixo do qual a vazão é 'constante' (medidor parado)"
   circ_subida_celulas_min_K: "Subida mínima das células (K) para julgar a circulação"
-  circ_Tin_variacao_K: "Variação da entrada abaixo disto (K) sugere fluido parado"
+  circ_variacao_entrada_K: "Variação da entrada abaixo disto (K) sugere fluido parado"
   circ_frac_parado: "Fração do gradiente célula–entrada acima da qual o fluido parece parado"
   circ_frac_circula: "Fração abaixo da qual há circulação"
   dT_aquecedor: "ΔT no aquecedor: saída − retorno (K)"
   aquecedor_ligado: "Verdadeiro quando duty e vazão passam dos mínimos"
   T_bateria: "Mediana das células a cada instante (°C)"
   repouso: "Verdadeiro quando o laço está parado e estável"
-  Tb_suave: "T_bateria suavizada (5 min)"
-  Tin_suave: "Entrada da cold plate suavizada (5 min)"
+  T_bateria_suave: "T_bateria suavizada (5 min)"
+  T_entrada_cp_suave: "Entrada da cold plate suavizada (5 min)"
   subida_celulas: "Quanto as células subiram no ensaio (K)"
   variacao_entrada: "Quanto a entrada da cold plate variou no ensaio (K)"
-  frac_gradiente: "Gradiente célula–entrada máximo / subida das células"
+  fracao_gradiente: "Gradiente célula–entrada máximo / subida das células"
   fluido_parado: "Padrão térmico de fluido parado"
-  ha_circulacao: "Há sinais de circulação (bomba, entrada variando etc.)"
+  indicio_circulacao: "Há sinais de circulação (bomba, entrada variando etc.)"
   medidor_sem_leitura: "Medidor de vazão sem leitura (mediana ≤ mínimo)"
 
 regras:
@@ -156,7 +157,7 @@ regras:
     tipo: sinais_obrigatorios
     nivel: aviso
     categoria: qualidade
-    se: não com_bateria
+    se: not com_bateria
     sinais: [duty_pct, flow_lpm, T_heater_out]
   - id: Q02
     nome: "{rotulo} sem leitura no ensaio inteiro"
@@ -173,7 +174,7 @@ regras:
     nivel: aviso
     categoria: qualidade
     para_cada: ["*"]
-    se: sentinelas(x) > 0 e sentinelas(x) <= 0.99 * n_amostras
+    se: sentinelas(x) > 0 and sentinelas(x) <= 0.99 * n_amostras
     exigir: "0"
     mensagem: "{sentinelas(x):.0f} amostras ({100 * sentinelas(x) / n_amostras:.1f}%) com 9,9e37 foram descartadas."
   - id: Q03
@@ -290,7 +291,7 @@ regras:
     nivel: aviso
     categoria: qualidade
     para_cada: ["T_*", flow_lpm, flow_tank_lpm, V_mod, p_in_bar, p_out_bar]
-    se: duracao_ensaio >= 2 * sensor_travado_min * 60 e frac(x == 0) <= 0.99
+    se: duracao_ensaio >= 2 * sensor_travado_min * 60 and frac(x == 0) <= 0.99
     quando: amplitude_movel(x, sensor_travado_min * 60) >= 0
     exigir: amplitude_movel(x, sensor_travado_min * 60) > sensor_travado_tol
     um_alerta: true
@@ -302,8 +303,8 @@ regras:
     tipo: ensaio
     nivel: aviso
     categoria: qualidade
-    se: existe(flow_lpm) e n_amostras >= 10
-    exigir: não (desvio(flow_lpm) <= vazao_constante_std e mediana(flow_lpm) <= vazao_min_lpm)
+    se: existe(flow_lpm) and n_amostras >= 10
+    exigir: not (desvio(flow_lpm) <= vazao_constante_std and mediana(flow_lpm) <= vazao_min_lpm)
     mensagem: >-
       Vazão constante em {mediana(flow_lpm):.2f} L/min o ensaio todo. −5 L/min corresponde a 0 V no medidor
       (desligado ou desconectado): não indica vazão negativa.
@@ -315,19 +316,19 @@ regras:
     nivel: erro
     categoria: fisica
     quando: aquecedor_ligado
-    duracao_s: duty_janela_s
+    duracao_s: aquecedor_janela_s
     parte: segunda_metade
     se_trecho: media(duty_pct) >= aquecedor_duty_teste_pct
     exigir: media(dT_aquecedor) >= aquecedor_subida_min_K
     mensagem: >-
-      Duty {media(duty_pct):.0f}% por {duty_janela_s / 60:.0f} min ou mais: a saída do aquecedor ficou só
+      Duty {media(duty_pct):.0f}% por {aquecedor_janela_s / 60:.0f} min ou mais: a saída do aquecedor ficou só
       {media(dT_aquecedor):.2f} K acima do retorno (mínimo {aquecedor_subida_min_K:g} K).
   - id: F03
     nome: Diferença de temperatura no aquecedor desligado
     tipo: condicao
     nivel: aviso
     categoria: fisica
-    quando: duty_pct <= 0.5 e flow_lpm >= vazao_min_lpm
+    quando: duty_pct <= 0.5 and flow_lpm >= vazao_min_lpm
     exigir: abs(media_movel(dT_aquecedor, 120)) <= aquecedor_desligado_dT_K
     duracao_s: 300
     juntar_s: 60
@@ -350,9 +351,9 @@ regras:
     nivel: aviso
     categoria: fisica
     quando: >-
-      valve_pct >= valvula_aberta_pct e se_existir(duty_pct, 0) <= 0.5 e se_existir(flow_lpm, 1000) >= vazao_min_lpm
+      valve_pct >= valvula_aberta_pct and se_existir(duty_pct, 0) <= 0.5 and se_existir(flow_lpm, 1000) >= vazao_min_lpm
     duracao_s: valvula_janela_s
-    exigir: inicio(T_return) - final(T_return) >= valvula_dT_min_K ou media(T_return) <= media(se_existir(T_hx_out, 1000)) + 2
+    exigir: inicio(T_return) - final(T_return) >= valvula_dT_min_K or media(T_return) <= media(se_existir(T_hx_out, 1000)) + 2
     mensagem: >-
       Válvula ≥{valvula_aberta_pct:.0f}% e o retorno caiu só {inicio(T_return) - final(T_return):.2f} K.
   - id: F06
@@ -361,10 +362,10 @@ regras:
     nivel: aviso
     categoria: fisica
     para_cada: [T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out]
-    se: com_bateria e existentes(T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out) >= 3
+    se: com_bateria and existentes(T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out) >= 3
     quando: repouso
-    duracao_s: offset_janela_s
-    exigir: abs(mediana(x - mediana_de(T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out))) <= offset_isotermico_K
+    duracao_s: repouso_janela_s
+    exigir: abs(mediana(x - mediana_de(T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out))) <= repouso_offset_max_K
     mensagem: >-
       Offset de {mediana(x - mediana_de(T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out)):+.2f} K em relação
       à mediana dos sensores do laço, em repouso.
@@ -374,10 +375,10 @@ regras:
     nivel: aviso
     categoria: fisica
     para_cada: [T_heater_out, T_valve_in, T_return]
-    se: não com_bateria e existentes(T_heater_out, T_valve_in, T_return) >= 3
+    se: not com_bateria and existentes(T_heater_out, T_valve_in, T_return) >= 3
     quando: repouso
-    duracao_s: offset_janela_s
-    exigir: abs(mediana(x - mediana_de(T_heater_out, T_valve_in, T_return))) <= offset_isotermico_K
+    duracao_s: repouso_janela_s
+    exigir: abs(mediana(x - mediana_de(T_heater_out, T_valve_in, T_return))) <= repouso_offset_max_K
     mensagem: >-
       Offset de {mediana(x - mediana_de(T_heater_out, T_valve_in, T_return)):+.2f} K em relação à mediana dos
       sensores do laço, em repouso.
@@ -408,8 +409,8 @@ regras:
     tipo: condicao
     nivel: aviso
     categoria: fisica
-    se: com_bateria e n_celulas >= 5
-    quando: flow_lpm >= maximo(1, vazao_min_lpm) e T_bateria > T_cp_in + 2
+    se: com_bateria and n_celulas >= 5
+    quando: flow_lpm >= maximo(1, vazao_min_lpm) and T_bateria > T_cp_in + 2
     exigir: media_movel(T_cp_out - T_cp_in, 120) >= -cold_plate_sinal_tol_K
     duracao_s: 300
     um_alerta: true
@@ -420,8 +421,8 @@ regras:
     tipo: condicao
     nivel: aviso
     categoria: fisica
-    se: com_bateria e n_celulas >= 5
-    quando: flow_lpm >= maximo(1, vazao_min_lpm) e T_bateria < T_cp_in - 2
+    se: com_bateria and n_celulas >= 5
+    quando: flow_lpm >= maximo(1, vazao_min_lpm) and T_bateria < T_cp_in - 2
     exigir: media_movel(T_cp_out - T_cp_in, 120) <= cold_plate_sinal_tol_K
     duracao_s: 300
     um_alerta: true
@@ -441,26 +442,26 @@ regras:
     tipo: ensaio
     nivel: erro
     categoria: fisica
-    se: com_bateria e n_celulas >= 5 e existe(T_cp_in) e existe(flow_lpm) e subida_celulas >= circ_subida_celulas_min_K
-    exigir: não (ha_circulacao e medidor_sem_leitura)
+    se: com_bateria and n_celulas >= 5 and existe(T_cp_in) and existe(flow_lpm) and subida_celulas >= circ_subida_celulas_min_K
+    exigir: not (indicio_circulacao and medidor_sem_leitura)
     mensagem: &circ >-
       Células subiram {subida_celulas:.0f} K; entrada da cold plate variou {variacao_entrada:.1f} K; célula − entrada
-      chegou a {100 * frac_gradiente:.0f}% da subida das células.
+      chegou a {100 * fracao_gradiente:.0f}% da subida das células.
   - id: F11b
     nome: Temperaturas sugerem fluido parado
     tipo: ensaio
     nivel: aviso
     categoria: fisica
-    se: com_bateria e n_celulas >= 5 e existe(T_cp_in) e subida_celulas >= circ_subida_celulas_min_K
-    exigir: não (fluido_parado e se_existir(medidor_sem_leitura, 1))
+    se: com_bateria and n_celulas >= 5 and existe(T_cp_in) and subida_celulas >= circ_subida_celulas_min_K
+    exigir: not (fluido_parado and se_existir(medidor_sem_leitura, 1))
     mensagem: *circ
   - id: F11c
     nome: Temperaturas não mostram efeito claro da circulação
     tipo: ensaio
     nivel: info
     categoria: fisica
-    se: com_bateria e n_celulas >= 5 e existe(T_cp_in) e existe(flow_lpm) e subida_celulas >= circ_subida_celulas_min_K
-    exigir: não (fluido_parado e não medidor_sem_leitura)
+    se: com_bateria and n_celulas >= 5 and existe(T_cp_in) and existe(flow_lpm) and subida_celulas >= circ_subida_celulas_min_K
+    exigir: not (fluido_parado and not medidor_sem_leitura)
     mensagem: >-
       Medidor: {mediana(flow_lpm):.1f} L/min. Células subiram {subida_celulas:.0f} K; entrada variou
       {variacao_entrada:.1f} K. Pode ser normal sem controle de temperatura do fluido.

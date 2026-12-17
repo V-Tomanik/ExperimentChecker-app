@@ -1,7 +1,7 @@
 """Linha de comando.
 
     painel-ensaios                       abre o app
-    painel-ensaios importar PASTA [--arquivos] [--sem-orion] [--filtro a03] [--refazer] [--config PASTA]
+    painel-ensaios importar PASTA [--arquivos] [--sem-orion] [--filtro a03] [--refazer] [--principal FONTE] [--config PASTA]
     painel-ensaios relatorio PASTA -o SAIDA [--arquivos] [--sem-orion] [--filtro a03]
                          [--perfil NOME|ARQUIVO.yaml] [--config PASTA]
 """
@@ -86,7 +86,7 @@ def cmd_importar(args) -> int:
     for i, ref in enumerate(refs, 1):
         print(f"[{i}/{len(refs)}] {ref.name} ... ", end="", flush=True)
         try:
-            p = ingest.importar(ref, with_orion=not args.sem_orion)
+            p = ingest.importar(ref, with_orion=not args.sem_orion, principal=args.principal)
             print(p["csv"].name)
         except Exception as ex:  # noqa: BLE001
             falhas += 1
@@ -124,6 +124,8 @@ def main(argv=None) -> int:
     m.add_argument("--filtro", help="expressão regular sobre o nome do ensaio")
     m.add_argument("--sem-orion", action="store_true", help="não lê os logs do Orion")
     m.add_argument("--arquivos", action="store_true", help="cada arquivo de dados é um ensaio")
+    m.add_argument("--principal", default=None,
+                   help="fonte usada como referência de tempo (ex. logger); padrão: a da receita ou da configuração")
     m.add_argument("--refazer", action="store_true",
                    help="reimporta também os já importados (usa a receita salva de cada um)")
     m.add_argument("--config", help="pasta de configuração")

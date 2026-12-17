@@ -1,5 +1,7 @@
 """Perfis, regras sem programação e expressões."""
 import numpy as np
+import yaml
+from pathlib import Path
 import pytest
 
 from painel_ensaios import checks, expr, model, profiles, rules
@@ -170,3 +172,24 @@ def test_pattern_functions(tmp_tests):
     assert ev.eval_num('quantil_de(0.9, "T_cell_*") - quantil_de(0.1, "T_cell_*")').min() >= 0
     with pytest.raises(expr.ExprError):
         expr.parse('media("T_cell_*")')
+
+
+def test_python_style_logic(tmp_tests):
+    e = _load(tmp_tests, "a101")
+    ev = expr.Evaluator(e, params={"lim": 0.3})
+    ref = ev.eval_num("not (flow_lpm >= lim and duty_pct > 5)")
+    for alt in ("!(flow_lpm >= lim && duty_pct > 5)", "não (flow_lpm >= lim e duty_pct > 5)",
+                "flow_lpm < lim or duty_pct <= 5", "flow_lpm < lim || !(duty_pct > 5)"):
+        assert np.array_equal(np.asarray(ev.eval_num(alt), bool), np.asarray(ref, bool)), alt
+    assert expr._prep("a != b") == "a != b"
+    assert np.all(ev.eval_num("True and not False"))
+
+
+def test_uso_dos_nomes():
+    data = yaml.safe_load(open(Path(profiles.__file__).parent / "config" / "perfis" / "padrao.yaml", encoding="utf-8"))
+    uso = profiles.uso(data)
+    nao_usados = [n for n, onde in uso.items() if not onde]
+    assert nao_usados == [], nao_usados
+    assert "F11b" in uso["fluido_parado"] and "indicio_circulacao" in uso["fluido_parado"]
+    assert "F11" in uso["variacao_entrada"]          # usado na mensagem
+    assert profiles.validate(data) == []

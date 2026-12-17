@@ -306,15 +306,32 @@ def ler_fontes(ref: TestRef, e: Ensaio, with_orion: bool = True, progress=None,
     return lidas
 
 
-def alinhar(e: Ensaio, lidas: list[_Lida]):
-    """Escolhe a fonte principal (fica em lidas[0]) e sincroniza as outras com ela."""
+def alinhar(e: Ensaio, lidas: list[_Lida], principal: str | None = None):
+    """Escolhe a fonte principal (fica em lidas[0]) e sincroniza as outras com ela.
+    ``principal``: nome da fonte escolhida na Importação; sem ele, vale a marcada como
+    principal na configuração de leitura (ou a primeira lida)."""
 
-    # --- principal: a primeira fonte marcada como principal; senão a primeira lida
-    prim = next((l for l in lidas if l.fonte.principal), lidas[0])
-    if not prim.fonte.principal:
+    escolhida = next((l for l in lidas if principal and l.fonte.nome == principal), None)
+    prim = escolhida or next((l for l in lidas if l.fonte.principal), lidas[0])
+    if escolhida is None and not prim.fonte.principal:
         e.notes.append(f"Nenhuma fonte principal presente: {prim.fonte.nome} usada como referência de tempo")
     lidas.remove(prim)
     lidas.insert(0, prim)
+    if prim.t0 is None and prim.tod0_s is not None:
+        # fonte só com a hora do dia (Cinergia): a data vem de outra fonte com relógio
+        # completo; sem nenhuma, da modificação do arquivo
+        outra = next((l for l in lidas[1:] if l.t0 is not None and not l.t0_estimated), None)
+        est = outra.t0 if outra else mtime_start(
+            prim.path, float(prim.canon.df["t_s"].iloc[-1]) if len(prim.canon.df) else 0.0)
+        if est is not None:
+            t = datetime(est.year, est.month, est.day) + timedelta(seconds=prim.tod0_s)
+            if t > est + timedelta(hours=12):
+                t -= timedelta(days=1)
+            elif t < est - timedelta(hours=12):
+                t += timedelta(days=1)
+            prim.t0, prim.t0_estimated = t, outra is None
+            e.notes.append(f"{prim.path.name} só tem a hora do dia: a data ({t:%Y-%m-%d}) veio "
+                           + (f"do relógio de {outra.fonte.nome}" if outra else "da modificação do arquivo"))
     if prim.t0 is None and prim.tod0_s is None:
         # o LabVIEW não grava a data: início = hora de modificação do arquivo − duração
         prim.t0 = mtime_start(prim.path, float(prim.canon.df["t_s"].iloc[-1]) if len(prim.canon.df) else 0.0)

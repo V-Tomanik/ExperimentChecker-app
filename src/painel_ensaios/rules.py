@@ -32,7 +32,7 @@ COMUNS = [
     ("mensagem", "Explicação", "texto", False, "detalhe do alerta; aceita {expressão}",
      "Texto mostrado abaixo do título: o que conferir. Pode incluir valores calculados no trecho do alerta, "
      "ex. 'ΔT medido {media(T_heater_out - T_return):.2f} K'."),
-    ("se", "Só se (condição do ensaio)", "escalar", False, "ex. com_bateria e n_celulas >= 5",
+    ("se", "Só se (condição do ensaio)", "escalar", False, "ex. com_bateria and n_celulas >= 5",
      "Condição avaliada uma vez para o ensaio inteiro. Se for falsa, a regra fica 'não avaliada'. "
      "Use para pular ensaios sem bateria, sem células etc."),
     ("para_cada", "Para cada sinal", "lista", False, "ex. T_*  (vazio = uma vez só)",
@@ -114,7 +114,7 @@ TIPOS = {
              "Restringe as funções de resumo a estas amostras."),
             ("duracao_s", "Em trechos de pelo menos (s)", "num", False, "com 'Só nas amostras onde'",
              "Só conta trechos contínuos desta duração."),
-            ("exigir", "Exigir", "escalar", True, "ex. não (desvio(flow_lpm) < 0.05 e mediana(flow_lpm) <= 0.3)",
+            ("exigir", "Exigir", "escalar", True, "ex. not (desvio(flow_lpm) < 0.05 and mediana(flow_lpm) <= 0.3)",
              "Condição que deve ser verdadeira; se falsa, gera um alerta."),
         ],
     },

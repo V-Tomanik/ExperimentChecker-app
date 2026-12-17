@@ -75,6 +75,11 @@ reamostrada num passo fixo (padrão 1 s, linear) e unida. Na pasta do ensaio:
 | `<ensaio>_unifiedDataset.mat` | Mesmos dados para o MATLAB: `S = load(f); T = struct2table(S.unifiedDataset); TT = table2timetable(T,'RowTimes',datetime(S.inicio)+seconds(T.t_s));` (nomes como o `readtable` faz, ex. `PackAmperage_Current_`). |
 | `<ensaio>_unifiedDataset.yaml` | Receita: descrição, observações, passo, corte, deslocamento automático e manual de cada fonte, alertas de alinhamento e de onde veio cada coluna. Reimportar reaproveita. |
 
+A **fonte principal** (referência de tempo) é escolhida na Importação; o
+padrão é a da receita ou, sem receita, a marcada com `principal: true` em
+`leitura.yaml`. Trocar a principal recalcula o alinhamento e zera cortes e
+ajustes manuais. Na linha de comando: `importar PASTA --principal logger`.
+
 Sem dataset unificado a validação lê e sincroniza os arquivos na hora (nota L01).
 
 ## Fontes de dados e sinais
@@ -128,7 +133,13 @@ mensagens) estão no perfil. Um perfil tem `parametros` (limites com nome),
 Campos comuns: `se` (só roda se a condição vale), `para_cada` (repete a
 regra para cada sinal que casa com um padrão, ex. `T_*`; o sinal vira `x`),
 `mensagem` com `{expressão:formato}`. A lista completa de
-funções e variáveis está na aba Ajuda.
+funções e variáveis está na aba Ajuda e em Configuração › Perfis.
+
+As expressões se escrevem como em Python: `and`, `or`, `not`, `True`/`False`,
+`+ - * / ** %` e comparações (ex. `not (fluido_parado and medidor_sem_leitura)`).
+Também valem `!`, `&&`, `||` e, por compatibilidade com perfis antigos,
+`e` / `ou` / `não`. Na aba Perfis, a coluna **Usado em** mostra que regras e
+variáveis usam cada parâmetro e variável ("não usado" = pode sair).
 
 ## Pasta de configuração
 

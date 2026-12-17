@@ -104,11 +104,20 @@ class Importacao:
         return float(self.fim_s) if self.fim_s is not None else self.principal.duracao_s
 
 
-def planejar(ref: model.TestRef, with_orion: bool = True, progress=None) -> Importacao:
-    """Lê as fontes e calcula o alinhamento automático. Aplica a receita, se existir."""
+def principal_da_receita(rec: dict | None) -> str | None:
+    return next((n for n, s in ((rec or {}).get("fontes") or {}).items()
+                 if isinstance(s, dict) and s.get("principal")), None)
+
+
+def planejar(ref: model.TestRef, with_orion: bool = True, progress=None,
+             principal: str | None = None) -> Importacao:
+    """Lê as fontes e calcula o alinhamento automático. Aplica a receita, se existir.
+    ``principal``: fonte usada como referência de tempo (padrão: a da receita; sem receita,
+    a marcada como principal na configuração de leitura)."""
     e = model.Ensaio(ref=ref, with_orion=with_orion)
+    rec = ler_receita(ref)
     lidas = model.ler_fontes(ref, e, with_orion, progress, todas_colunas=True)
-    model.alinhar(e, lidas)
+    model.alinhar(e, lidas, principal or principal_da_receita(rec))
     imp = Importacao(ref=ref, t0=e.t0, t0_estimado=e.t0_estimated, notas=list(e.notes),
                      alertas=list(e.sync_notes))
     for k, l in enumerate(lidas):
@@ -122,7 +131,6 @@ def planejar(ref: model.TestRef, with_orion: bool = True, progress=None) -> Impo
             metodo=(res.method if res else "referência"),
             descricao=("referência de tempo" if k == 0 else res.describe() if res else ""),
             alinhavel=l.ok))
-    rec = ler_receita(ref)
     if rec:
         aplicar_receita(imp, rec)
     return imp
@@ -137,6 +145,18 @@ def aplicar_receita(imp: Importacao, rec: dict):
     imp.inicio_s = float(corte.get("inicio_s") or 0.0)
     imp.fim_s = None if corte.get("fim_s") is None else float(corte["fim_s"])
     fr = rec.get("fontes") or {}
+    antiga = principal_da_receita(rec)
+    if antiga and antiga != imp.principal.nome:
+        # outra referência de tempo: cortes e ajustes da receita não valem mais
+        imp.inicio_s, imp.fim_s = 0.0, None
+        imp.alertas.append((f"A fonte principal mudou de {antiga} para {imp.principal.nome}",
+                            "Os cortes de início/fim e os ajustes manuais da receita estavam no tempo da "
+                            "principal antiga e foram zerados. Confira e grave de novo."))
+        for f in imp.fontes:
+            spec = fr.get(f.nome) or {}
+            if "usar" in spec:
+                f.usar = bool(spec["usar"]) and (f.alinhavel or f.principal)
+        return
     for f in imp.fontes:
         spec = fr.get(f.nome)
         if not spec:
@@ -264,9 +284,9 @@ def receita(imp: Importacao, df: pd.DataFrame, colunas: dict) -> dict:
 
 
 def importar(ref: model.TestRef, with_orion: bool = True, progress=None,
-             imp: Importacao | None = None) -> dict[str, Path]:
+             imp: Importacao | None = None, principal: str | None = None) -> dict[str, Path]:
     """Planeja (se preciso), constrói e grava. Usado em lote e pela linha de comando."""
-    imp = imp or planejar(ref, with_orion, progress)
+    imp = imp or planejar(ref, with_orion, progress, principal)
     df, cols = construir(imp, progress)
     return salvar(imp, df, cols, progress)
 

@@ -247,26 +247,31 @@ class ProfileBar(QtWidgets.QWidget):
 
 # ====================================================================== aba Perfis
 class KeyValueTable(QtWidgets.QWidget):
-    """Tabela nome | valor | descrição (parâmetros e variáveis)."""
+    """Tabela nome | valor | usado em | descrição (parâmetros e variáveis)."""
     edited = QtCore.Signal()
 
     def __init__(self, value_label: str, value_help: str, parent=None):
         super().__init__(parent)
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.table = QtWidgets.QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Nome", value_label, "Descrição"])
+        self.table = QtWidgets.QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Nome", value_label, "Usado em", "Descrição"])
         # colunas com largura própria (arrastáveis) e barra de rolagem horizontal:
         # o texto não é cortado quando o painel fica estreito
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(QtWidgets.QHeaderView.Interactive)
         hh.setStretchLastSection(False)
+        hh.moveSection(2, 1)        # “Usado em” logo depois do nome (expressões são longas)
         self.table.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self.table.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOn)
         self.table.setTextElideMode(QtCore.Qt.ElideNone)
         self.table.setWordWrap(False)
         self.table.verticalHeader().hide()
         self.table.horizontalHeaderItem(1).setToolTip(value_help)
+        self.table.horizontalHeaderItem(2).setToolTip(
+            "Regras (códigos) e variáveis que usam este nome, nas expressões ou nas mensagens. "
+            "“não usado” = pode ser removido ou falta usá-lo numa regra.")
+        self._uso: dict = {}
         self.table.itemChanged.connect(lambda *_: self.edited.emit())
         lay.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
@@ -285,22 +290,40 @@ class KeyValueTable(QtWidgets.QWidget):
         for k, v in values.items():
             self._row(k, _fmt(v), descr.get(k, ""))
         self.table.blockSignals(False)
+        self.set_usage(self._uso)
         self.fit_columns()
+
+    def set_usage(self, uso: dict):
+        """Preenche a coluna “Usado em” (só leitura)."""
+        self._uso = uso or {}
+        self.table.blockSignals(True)
+        for r in range(self.table.rowCount()):
+            k = (self.table.item(r, 0).text() if self.table.item(r, 0) else "").strip()
+            onde = self._uso.get(k)
+            it = QtWidgets.QTableWidgetItem(", ".join(onde) if onde else ("não usado" if k in self._uso else ""))
+            it.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
+            it.setForeground(QtGui.QColor("#555" if onde else "#a65f00"))
+            it.setToolTip(", ".join(onde) if onde else "Nenhuma regra ou variável usa este nome")
+            self.table.setItem(r, 2, it)
+        self.table.blockSignals(False)
 
     def fit_columns(self):
         """Cada coluna do tamanho do maior texto (limite 900 px); o resto rola."""
         self.table.resizeColumnsToContents()
-        for c, minimo in ((0, 140), (1, 160), (2, 220)):
-            self.table.setColumnWidth(c, min(max(self.table.columnWidth(c) + 16, minimo), 900))
+        for c, minimo, maximo in ((0, 140, 900), (1, 160, 900), (2, 90, 240), (3, 220, 900)):
+            self.table.setColumnWidth(c, min(max(self.table.columnWidth(c) + 16, minimo), maximo))
 
     def _row(self, k, v, d):
         r = self.table.rowCount()
         self.table.insertRow(r)
-        for c, val in enumerate((k, v, d)):
+        for c, val in ((0, k), (1, v), (3, d)):
             it = QtWidgets.QTableWidgetItem(str(val))
             if c == 1:
                 it.setFont(mono())
             self.table.setItem(r, c, it)
+        it = QtWidgets.QTableWidgetItem("")
+        it.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
+        self.table.setItem(r, 2, it)
 
     def add(self):
         self.table.blockSignals(True)
@@ -324,7 +347,7 @@ class KeyValueTable(QtWidgets.QWidget):
                 continue
             v = self.table.item(r, 1).text() if self.table.item(r, 1) else ""
             vals[k] = _num_or_text(v) if numeric else v.strip()
-            d = (self.table.item(r, 2).text() if self.table.item(r, 2) else "").strip()
+            d = (self.table.item(r, 3).text() if self.table.item(r, 3) else "").strip()
             if d:
                 descr[k] = d
         return vals, descr
@@ -376,7 +399,7 @@ class PerfisTab(QtWidgets.QWidget):
         l1.addWidget(self.params)
         b2 = QtWidgets.QGroupBox("Variáveis (expressões com nome)")
         l2 = QtWidgets.QVBoxLayout(b2)
-        l2.addWidget(QtWidgets.QLabel("<small>Ex. <code>aquecedor_ligado = duty_pct &gt;= duty_min_pct e "
+        l2.addWidget(QtWidgets.QLabel("<small>Ex. <code>aquecedor_ligado = duty_pct &gt;= duty_min_pct and "
                                       "flow_lpm &gt;= vazao_min_lpm</code>. Podem ser usadas nas regras e "
                                       "em outras variáveis.</small>"))
         self.vars = KeyValueTable("Expressão", "Expressão (veja a Ajuda): sinais, parâmetros, funções")
@@ -408,10 +431,13 @@ class PerfisTab(QtWidgets.QWidget):
                          for nome, (sig, d) in expr.FUNCOES.items() if ok(nome, sig, d))
         extra = "".join(f"<tr><td><code>{html.escape(k)}</code></td><td>{html.escape(v)}</td></tr>"
                         for k, v in expr.VARIAVEIS_EXTRA.items() if ok(k, v))
+        ops = "".join(f"<tr><td><code>{html.escape(o)}</code></td><td>{html.escape(d)}</td></tr>"
+                      for o, d in expr.OPERADORES)
         self.func_doc.setHtml(
-            "<p style='margin:0'><small>Operadores: + − * / **, &lt; &lt;= &gt; &gt;= == !=, <code>e</code>, "
-            "<code>ou</code>, <code>não</code>. Sinais pelo nome (Configuração › Sinais). Funções que devolvem "
-            "<i>um número</i> resumem o trecho; as outras valem a cada instante.</small></p>"
+            "<p style='margin:0'><small>Escreva como em Python. Sinais pelo nome (Configuração › Sinais). "
+            "Funções que devolvem <i>um número</i> resumem o trecho; as outras valem a cada instante.</small></p>"
+            f"<p style='margin:6px 0 2px'><b>Operadores</b></p><table border=1 cellspacing=0 cellpadding=3 "
+            f"width='100%'>{ops}</table><p style='margin:6px 0 2px'><b>Funções</b></p>"
             f"<table border=1 cellspacing=0 cellpadding=3 width='100%'>{linhas}</table>"
             + (f"<p style='margin:6px 0 2px'><b>Nomes prontos</b></p><table border=1 cellspacing=0 cellpadding=3 "
                f"width='100%'>{extra}</table>" if extra else ""))
@@ -425,10 +451,23 @@ class PerfisTab(QtWidgets.QWidget):
         self.ed_nome.setText(p.nome)
         self.ed_desc.setText(p.descricao)
         descr = d.get("descricoes") or {}
+        uso = profiles.uso(d)
+        self.params._uso = self.vars._uso = uso
         self.params.set(p.parametros, descr)
         self.vars.set(p.variaveis, descr)
         self._loading = False
         self.lbl_err.setText("")
+
+    def refresh_usage(self):
+        if self.s.prof is None:
+            return
+        uso = profiles.uso(self.s.prof.data)
+        self.params.set_usage(uso)
+        self.vars.set_usage(uso)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.refresh_usage()    # as regras podem ter mudado na aba Verificações
 
     def _edited(self, *_):
         if self._loading or self.s.prof is None:
@@ -444,6 +483,7 @@ class PerfisTab(QtWidgets.QWidget):
         descr = {**pd_, **vd}
         if descr or "descricoes" in d:
             d["descricoes"] = descr
+        self.refresh_usage()
         errs = [e for e in profiles.validate(d) if e.startswith(("parâmetro", "variável", "falta"))]
         self.lbl_err.setText("<br>".join(map(html.escape, errs)))
         self.s.touch()
@@ -492,7 +532,7 @@ class VerificacoesTab(QtWidgets.QWidget):
             "área Ensaios, sem salvar. Nada vale de verdade até clicar <b>💾 Salvar</b> no alto. "
             "<b>YAML do perfil</b> mostra o arquivo inteiro para ler ou editar direto.",
             "Nas expressões: sinais (aba Sinais), parâmetros e variáveis (aba Perfis), números, + − × ÷, "
-            "comparações, <i>e / ou / não</i> e as funções da Ajuda. A lista <i>Nomes disponíveis</i> mostra tudo "
+            "comparações, <i>and / or / not</i> (como em Python; ! && || também valem) e as funções da Ajuda. A lista <i>Nomes disponíveis</i> mostra tudo "
             "o que dá para usar; duplo clique insere o nome.", aberto=False))
         top = QtWidgets.QHBoxLayout()
         self.btn_form = QtWidgets.QPushButton("Formulário")
@@ -809,7 +849,7 @@ class VerificacoesTab(QtWidgets.QWidget):
                 w = self._make_field(kind, r.get(key), short)
                 tip = f"<b>{html.escape(lab)}</b>{' (obrigatório)' if req else ''}<br>{html.escape(long_)}"
                 if kind in ("expr", "escalar", "num"):
-                    tip += ("<br><br><i>Expressão: sinais, parâmetros, variáveis, + − * /, comparações, e/ou/não, "
+                    tip += ("<br><br><i>Expressão: sinais, parâmetros, variáveis, + − * /, comparações, and/or/not, "
                             "funções como media_movel(x, 60). Lista completa na Ajuda.</i>")
                 w.setToolTip(tip)
                 row = QtWidgets.QHBoxLayout()

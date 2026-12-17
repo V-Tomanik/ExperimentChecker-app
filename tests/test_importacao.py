@@ -101,3 +101,24 @@ def test_nome_matlab():
     assert ingest.nome_matlab("Pack Amperage (Current)") == "PackAmperage_Current_"
     assert ingest.nome_matlab("TickTime(ms)") == "TickTime_ms_"
     assert ingest.nome_matlab("211 <T_COOL_IN> (C)").startswith("x211")
+
+
+def test_escolher_principal(ensaio_duas_fontes):
+    root, t0 = ensaio_duas_fontes
+    ref = model.discover(root)[0]
+    imp = ingest.planejar(ref)
+    imp.inicio_s, imp.fim_s = 100.0, 1400.0
+    ingest.importar(ref, imp=imp)
+    # Orion como principal: o LabVIEW fica 200 s antes e o início vem do relógio do Orion
+    imp2 = ingest.planejar(ref, principal="orion")
+    assert [f.nome for f in imp2.fontes] == ["orion", "labview"]
+    assert abs(imp2.fontes[1].auto_s + 200) < 3
+    assert imp2.t0 == t0 and not imp2.t0_estimado
+    assert imp2.inicio_s == 0 and imp2.fim_s is None          # cortes da principal antiga zerados
+    assert any("principal mudou" in a for a, _ in imp2.alertas)
+    ingest.importar(ref, imp=imp2)
+    assert ingest.principal_da_receita(ingest.ler_receita(ref)) == "orion"
+    # reimportar sem escolher usa a principal da receita
+    assert ingest.planejar(ref).principal.nome == "orion"
+    e = model.load(ref)
+    assert e.dataset_unificado
