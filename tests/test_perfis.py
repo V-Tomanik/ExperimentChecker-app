@@ -42,7 +42,7 @@ def _rule(p, rid):
 
 def test_default_profile_runs_all_rules(tmp_tests):
     rep = checks.run(_load(tmp_tests, "p101"))
-    assert rep.perfil == "Padrão"
+    assert rep.perfil == "Default"
     assert {r.codigo for r in rep.runs} >= {"Q01", "F01", "F11", "L04"}
     assert not {"U01", "U02"} & {r.codigo for r in rep.runs}   # exemplos vêm desligados
 
@@ -115,7 +115,7 @@ def test_user_rules_all_types(tmp_tests):
 
 def test_validation_messages():
     errs = rules.validate({"id": "U1", "nome": "x", "tipo": "faixa", "nivel": "aviso", "valor": "a +"})
-    assert errs and "sintaxe" in " ".join(errs)
+    assert errs and "syntax" in " ".join(errs)
     assert rules.validate({"tipo": "outro"})
     for tipo in rules.TIPOS:                      # todo campo tem ajuda (tooltip)
         assert rules.TIPOS[tipo]["descricao"]
@@ -128,7 +128,7 @@ def test_profile_save_and_import(tmp_tests, tmp_path):
     f = profiles.save(p)
     assert f.parent == profiles.user_dir()
     assert profiles.get_or_default("Réplica").nome == "Réplica"
-    assert profiles.get_or_default(None).nome == "Padrão"
+    assert profiles.get_or_default(None).nome == "Default"
     assert checks.run(_load(tmp_tests, "p101"), perfil="Réplica").perfil == "Réplica"
     out = profiles.export(p, tmp_path / "exportado.yaml")
     f.unlink()
@@ -149,7 +149,7 @@ def test_old_copy_with_errors_does_not_hide_default(tmp_tests):
     shutil.copy(Path(__file__).parent / "old_padrao_v03.yaml", d / "Padrão.yaml")
     ok = [p.nome for p in profiles.list_profiles() if not p.erros]
     ruins = [p.nome for p in profiles.list_profiles() if p.erros]
-    assert "Padrão" in ok and ruins == ["Padrão (cópia com erros)"]
+    assert "Default" in ok and ruins == ["Padrão"]
 
 
 def test_graficos_accept_original_names(tmp_tests):
@@ -160,7 +160,7 @@ def test_graficos_accept_original_names(tmp_tests):
     config.reload()
     rep = checks.run(_load(tmp_tests, "a101"))
     p = panels.build(rep)
-    assert len(p) == 1 and [t.name for t in p[0].traces][:2] == ["Célula 1", "Célula 2"]
+    assert len(p) == 1 and [t.name for t in p[0].traces][:2] == ["Cell 1", "Cell 2"]
     assert p[0].ausentes == ["nada"]
 
 

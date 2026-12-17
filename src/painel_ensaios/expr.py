@@ -39,41 +39,41 @@ class MissingSignal(KeyError):
 
 # nome: (assinatura, descrição) — usado na validação, nos tooltips e na Ajuda
 FUNCOES = {
-    "abs": ("abs(x)", "valor absoluto, ponto a ponto"),
-    "media_movel": ("media_movel(x, s)", "média móvel centrada numa janela de s segundos"),
-    "derivada": ("derivada(x) ou derivada(x, s)", "taxa de variação por segundo (com média móvel de s segundos)"),
-    "taxa": ("taxa(x)", "variação por segundo entre amostras vizinhas, sem suavizar (bom para achar saltos)"),
-    "atraso": ("atraso(x, s)", "valor de x s segundos antes"),
-    "variacao": ("variacao(x, s)", "x − atraso(x, s): quanto x mudou nos últimos s segundos"),
-    "desvio_movel": ("desvio_movel(x, s)", "desvio-padrão numa janela móvel de s segundos"),
-    "amplitude_movel": ("amplitude_movel(x, s)", "máximo − mínimo numa janela móvel de s segundos (que termina no ponto)"),
-    "entre": ("entre(x, a, b)", "verdadeiro quando a ≤ x ≤ b"),
-    "se": ("se(cond, a, b)", "a onde cond é verdadeira, senão b"),
-    "maximo": ("maximo(a, b, …)", "máximo ponto a ponto entre os argumentos"),
-    "minimo": ("minimo(a, b, …)", "mínimo ponto a ponto entre os argumentos"),
-    "mediana_de": ("mediana_de(a, b, …)", "mediana entre vários sinais, a cada instante. Aceita padrões entre "
-                   "aspas, ex. mediana_de(\"T_cell_*\"). Sinais que o ensaio não tem são ignorados"),
-    "media_de": ("media_de(a, b, …)", "média entre vários sinais, a cada instante (aceita \"padrão*\")"),
-    "maximo_de": ("maximo_de(a, b, …)", "máximo entre vários sinais, a cada instante (aceita \"padrão*\")"),
-    "minimo_de": ("minimo_de(a, b, …)", "mínimo entre vários sinais, a cada instante (aceita \"padrão*\")"),
-    "quantil_de": ("quantil_de(q, a, b, …)", "quantil q (0 a 1) entre vários sinais, a cada instante, ex. "
+    "abs": ("abs(x)", "absolute value, point by point"),
+    "media_movel": ("media_movel(x, s)", "centred moving average over a window of s seconds"),
+    "derivada": ("derivada(x) or derivada(x, s)", "rate of change per second (with a moving average of s seconds)"),
+    "taxa": ("taxa(x)", "change per second between neighbouring samples, unsmoothed (good for finding jumps)"),
+    "atraso": ("atraso(x, s)", "value of x s seconds earlier"),
+    "variacao": ("variacao(x, s)", "x − atraso(x, s): how much x changed in the last s seconds"),
+    "desvio_movel": ("desvio_movel(x, s)", "standard deviation over a moving window of s seconds"),
+    "amplitude_movel": ("amplitude_movel(x, s)", "maximum − minimum over a moving window of s seconds (ending at the point)"),
+    "entre": ("entre(x, a, b)", "true when a ≤ x ≤ b"),
+    "se": ("se(cond, a, b)", "a where cond is true, otherwise b"),
+    "maximo": ("maximo(a, b, …)", "point-by-point maximum of the arguments (any expressions)"),
+    "minimo": ("minimo(a, b, …)", "point-by-point minimum of the arguments (any expressions)"),
+    "mediana_de": ("mediana_de(a, b, …)", "median across several signals, at each instant. Accepts patterns in "
+                   "quotes, e.g. mediana_de(\"T_cell_*\"). Signals the test does not have are ignored"),
+    "media_de": ("media_de(a, b, …)", "mean across several signals, at each instant (accepts \"pattern*\")"),
+    "maximo_de": ("maximo_de(a, b, …)", "maximum across several signals, at each instant (accepts \"pattern*\")"),
+    "minimo_de": ("minimo_de(a, b, …)", "minimum across several signals, at each instant (accepts \"pattern*\")"),
+    "quantil_de": ("quantil_de(q, a, b, …)", "quantile q (0 to 1) across several signals, at each instant, e.g. "
                    "quantil_de(0.9, \"T_cell_*\")"),
-    "existentes": ("existentes(a, b, …)", "quantos dos sinais o ensaio tem (aceita \"padrão*\")"),
-    "existe": ("existe(sinal)", "1 se o ensaio tem o sinal, 0 se não"),
-    "se_existir": ("se_existir(a, b)", "a se o ensaio tem a; senão b"),
-    "sentinelas": ("sentinelas(sinal)", "quantas amostras do sinal eram valor sentinela (ex. 9,9e37) e foram descartadas"),
+    "existentes": ("existentes(a, b, …)", "how many of the signals the test has (accepts \"pattern*\")"),
+    "existe": ("existe(sinal)", "1 if the test has the signal, 0 if not"),
+    "se_existir": ("se_existir(a, b)", "a if the test has a; otherwise b"),
+    "sentinelas": ("sentinelas(sinal)", "how many samples of the signal were a sentinel value (e.g. 9.9e37) and were discarded"),
     # resumos (um número; respeitam o trecho da regra)
-    "media": ("media(x)", "média (um número)"),
-    "mediana": ("mediana(x)", "mediana (um número)"),
-    "desvio": ("desvio(x)", "desvio-padrão (um número)"),
-    "maior": ("maior(x)", "maior valor (um número)"),
-    "menor": ("menor(x)", "menor valor (um número)"),
-    "amplitude": ("amplitude(x)", "maior − menor (um número)"),
-    "quantil": ("quantil(x, q)", "quantil q entre 0 e 1 (um número)"),
-    "inicio": ("inicio(x) ou inicio(x, f)", "média da fração inicial f das amostras (padrão 0,1)"),
-    "final": ("final(x) ou final(x, f)", "média da fração final f das amostras (padrão 0,1)"),
-    "frac": ("frac(cond)", "fração das amostras em que cond é verdadeira (0 a 1)"),
-    "conta": ("conta(cond)", "número de amostras em que cond é verdadeira"),
+    "media": ("media(x)", "mean (a number)"),
+    "mediana": ("mediana(x)", "median (a number)"),
+    "desvio": ("desvio(x)", "standard deviation (a number)"),
+    "maior": ("maior(x)", "largest value (a number)"),
+    "menor": ("menor(x)", "smallest value (a number)"),
+    "amplitude": ("amplitude(x)", "largest − smallest (a number)"),
+    "quantil": ("quantil(x, q)", "quantile q between 0 and 1 (a number)"),
+    "inicio": ("inicio(x) or inicio(x, f)", "mean of the first fraction f of the samples (default 0.1)"),
+    "final": ("final(x) or final(x, f)", "mean of the last fraction f of the samples (default 0.1)"),
+    "frac": ("frac(cond)", "fraction of the samples where cond is true (0 to 1)"),
+    "conta": ("conta(cond)", "number of samples where cond is true"),
 }
 
 # funções cujos argumentos são NOMES (não valores)
@@ -83,14 +83,14 @@ _LENIENT = {"mediana_de", "media_de", "maximo_de", "minimo_de", "quantil_de", "s
 _PATTERN_FUNCS = {"mediana_de", "media_de", "maximo_de", "minimo_de", "quantil_de", "existentes"}
 
 VARIAVEIS_EXTRA = {
-    "x": "o sinal atual, numa regra com “para cada sinal”",
-    "t / t_min": "tempo desde o início [s] / [min]",
-    "dt": "intervalo até a amostra seguinte [s]",
-    "duracao_ensaio": "duração do ensaio [s]",
-    "n_amostras / n_celulas": "número de amostras / de sensores de célula (T_cell_*) com dados",
-    "com_bateria": "1 se o ensaio tem colunas de células (T_cell_…) com dados, 0 se não",
-    "<parâmetro>": "qualquer parâmetro do perfil (ex. vazao_min_lpm)",
-    "<variável>": "qualquer variável do perfil (expressão com nome)",
+    "x": "the current signal, in a rule with “for each signal”",
+    "t / t_min": "time since the start [s] / [min]",
+    "dt": "interval to the next sample [s]",
+    "duracao_ensaio": "test duration [s]",
+    "n_amostras / n_celulas": "number of samples / of cell sensors (T_cell_*) with data",
+    "com_bateria": "1 if the test has cell columns (T_cell_…) with data, 0 if not",
+    "<parameter>": "any profile parameter (e.g. vazao_min_lpm)",
+    "<variable>": "any profile variable (named expression)",
 }
 
 # Lógica no estilo Python (and, or, not). Também aceitos: !, &&, || e, por compatibilidade
@@ -99,17 +99,34 @@ _WORDS = [(r"&&", " and "), (r"\|\|", " or "), (r"!(?!=)", " not "),
           (r"\bnão\b|\bnao\b", " not "), (r"\be\b", " and "), (r"\bou\b", " or "),
           (r"\bverdadeiro\b", " True "), (r"\bfalso\b", " False ")]
 OPERADORES = [
-    ("+  -  *  /  **  %", "aritmética (** = potência, % = resto)"),
-    ("<  <=  >  >=  ==  !=", "comparações (ponto a ponto); também ≤ ≥ ≠"),
-    ("and   (ou &&)", "e lógico: a and b"),
-    ("or    (ou ||)", "ou lógico: a or b"),
-    ("not   (ou !)", "negação: not a, !a, not (a and b)"),
-    ("True / False", "verdadeiro / falso"),
-    ("( )", "agrupa: not (a or b) and c"),
+    ("+  -  *  /  **  %", "arithmetic (** = power, % = remainder)"),
+    ("<  <=  >  >=  ==  !=", "comparisons (point by point); also ≤ ≥ ≠"),
+    ("and   (or &&)", "logical and: a and b"),
+    ("or    (or ||)", "logical or: a or b"),
+    ("not   (or !)", "negation: not a, !a, not (a and b)"),
+    ("True / False", "true / false"),
+    ("( )", "groups: not (a or b) and c"),
 ]
 _ALLOWED = (ast.Expression, ast.BoolOp, ast.BinOp, ast.UnaryOp, ast.Compare, ast.Call, ast.Name, ast.Load,
             ast.Constant, ast.And, ast.Or, ast.Not, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
             ast.USub, ast.UAdd, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq, ast.NotEq)
+
+
+_STR = re.compile(r"(\"[^\"]*\"|'[^']*')")
+_PT_WORDS = [(r"\bnão\b|\bnao\b", "not"), (r"\be\b", "and"), (r"\bou\b", "or"),
+             (r"\bverdadeiro\b", "True"), (r"\bfalso\b", "False")]
+
+
+def to_python(text):
+    """Reescreve e / ou / não (perfis antigos) como and / or / not, fora de textos entre aspas.
+    Devolve o valor sem mudança se não for texto."""
+    if not isinstance(text, str):
+        return text
+    partes = _STR.split(text)
+    for i in range(0, len(partes), 2):
+        for pat, rep in _PT_WORDS:
+            partes[i] = re.sub(pat, rep, partes[i])
+    return "".join(partes)
 
 
 def _prep(text: str) -> str:
@@ -124,30 +141,30 @@ def parse(text) -> ast.Expression:
     if isinstance(text, bool):
         text = str(int(text))
     if not str(text).strip():
-        raise ExprError("expressão vazia")
+        raise ExprError("empty expression")
     try:
         tree = ast.parse(_prep(str(text)), mode="eval")
     except SyntaxError as ex:
-        raise ExprError(f"erro de sintaxe: {ex.msg}") from None
+        raise ExprError(f"syntax error: {ex.msg}") from None
     for node in ast.walk(tree):
         if not isinstance(node, _ALLOWED):
-            raise ExprError(f"elemento não permitido: {type(node).__name__}")
+            raise ExprError(f"element not allowed: {type(node).__name__}")
         if isinstance(node, ast.Call):
             if not isinstance(node.func, ast.Name) or node.func.id not in FUNCOES:
                 nome = getattr(node.func, "id", "?")
-                raise ExprError(f"função desconhecida: {nome}")
+                raise ExprError(f"unknown function: {nome}")
             if node.keywords:
-                raise ExprError("use argumentos sem nome, ex. media_movel(x, 60)")
+                raise ExprError("use unnamed arguments, e.g. media_movel(x, 60)")
             if node.func.id in _NAME_FUNCS and not all(
                     isinstance(a, ast.Name) or (isinstance(a, ast.Constant) and isinstance(a.value, str)
                                                 and node.func.id in _PATTERN_FUNCS) for a in node.args):
-                raise ExprError(f"{node.func.id}: os argumentos são nomes de sinais/elementos")
+                raise ExprError(f"{node.func.id}: the arguments are names of signals/elements")
     textos = {id(a) for n in ast.walk(tree) if isinstance(n, ast.Call) and n.func.id in _PATTERN_FUNCS
               for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, bool)) and id(node) not in textos:
-            raise ExprError("só números são aceitos como constantes (texto só como padrão de sinais em "
-                            "mediana_de, maximo_de… ex. \"T_cell_*\")")
+            raise ExprError("only numbers are accepted as constants (text only as a signal pattern in "
+                            "mediana_de, maximo_de… e.g. \"T_cell_*\")")
     return tree
 
 
@@ -229,11 +246,11 @@ class Evaluator:
         df = self.e.df
         if name == "x":
             if self.current is None:
-                raise ExprError("'x' só pode ser usado em regras com 'para cada sinal'")
+                raise ExprError("'x' can only be used in rules with 'for each signal'")
             return self.value(self.current)
         if name in self.variables:
             if name in self._stack:
-                raise ExprError(f"variável '{name}' depende dela mesma")
+                raise ExprError(f"variable '{name}' depends on itself")
             self._stack.append(name)
             try:
                 return self.eval(self.variables[name])
@@ -290,7 +307,7 @@ class Evaluator:
         v = np.asarray(self.eval(text))
         if v.ndim == 0:
             return float(v) if v.dtype != bool else float(bool(v))
-        raise ExprError(f"'{text}' devolve uma série; use media(), maior(), frac()… para ter um número")
+        raise ExprError(f"'{text}' returns a series; use media(), maior(), frac()… to get a number")
 
     def _sel(self, x):
         a = np.broadcast_to(np.asarray(x, float), (self.n,))
@@ -334,7 +351,7 @@ class Evaluator:
             return res
         if isinstance(n, ast.Call):
             return self._call(n.func.id, n.args)
-        raise ExprError(f"elemento não suportado: {type(n).__name__}")
+        raise ExprError(f"unsupported element: {type(n).__name__}")
 
     def _expand_args(self, nodes) -> list:
         """Argumentos de texto ("T_cell_*") viram os sinais do ensaio que casam com o padrão."""
@@ -344,7 +361,7 @@ class Evaluator:
             if isinstance(a, ast.Constant) and isinstance(a.value, str):
                 hits = sorted(c for c in cols if fnmatch.fnmatchcase(c, a.value) and self.e.df[c].notna().any())
                 if not hits:
-                    raise MissingSignal(f"nenhum sinal casa com \"{a.value}\"")
+                    raise MissingSignal(f"no signal matches \"{a.value}\"")
                 out += hits
             else:
                 out.append(a)
@@ -380,7 +397,7 @@ class Evaluator:
                     return v
                 vals.append(v)
             if not vals:
-                raise MissingSignal("nenhum dos sinais de " + fn)
+                raise MissingSignal("none of the signals of " + fn)
             arr = np.vstack([np.broadcast_to(np.asarray(v, float), (self.n,)) for v in vals])
             with np.errstate(all="ignore"), warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
@@ -392,7 +409,7 @@ class Evaluator:
         try:
             return getattr(self, f"_f_{fn}")(*args)
         except TypeError as ex:
-            raise ExprError(f"{fn}: argumentos errados ({FUNCOES[fn][0]})") from ex
+            raise ExprError(f"{fn}: wrong arguments ({FUNCOES[fn][0]})") from ex
 
     # ------------------------------------------------------------------ funções ponto a ponto
     def _s(self, x):

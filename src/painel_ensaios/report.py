@@ -69,19 +69,19 @@ def figure(rep: Report, max_points: int = 4000):
         dom = fig.layout[f"yaxis{2 * r - 1 if r > 1 else ''}"].domain
         fig.update_layout({f"legend{r}": dict(y=dom[1], yanchor="top", x=1.02, xanchor="left",
                                               font=dict(size=10))})
-    fig.update_xaxes(title_text="Tempo (min)", row=len(pans), col=1)
+    fig.update_xaxes(title_text="Time (min)", row=len(pans), col=1)
     return fig
 
 
 def _table(rows: list[dict], cls: str = "") -> str:
     if not rows:
-        return "<p><i>nada</i></p>"
+        return "<p><i>none</i></p>"
     cols = list(rows[0].keys())
-    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in cols)
+    head = "".join(f"<th>{html.escape(checks.EN_COLS.get(c, str(c)))}</th>" for c in cols)
     body = ""
     for r in rows:
         tr_cls = f' class="{r.get("nivel", "")}"' if "nivel" in r else ""
-        body += f"<tr{tr_cls}>" + "".join(f"<td>{html.escape('' if r[c] is None else str(r[c]))}</td>" for c in cols) + "</tr>"
+        body += f"<tr{tr_cls}>" + "".join(f"<td>{html.escape('' if r[c] is None else str(checks.en_val(c, r[c])))}</td>" for c in cols) + "</tr>"
     return f'<table class="{cls}"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
 
@@ -100,30 +100,30 @@ def html_report(rep: Report) -> str:
     e = rep.ensaio
     s = checks.summary(rep)
     fig = figure(rep)
-    kpis = (f'<div class="kpi"><b>{s["duracao_min"]:.0f} min</b>duração</div>'
-            f'<div class="kpi"><b>{s["passo_s"]:.2f} s</b>passo</div>'
-            f'<div class="kpi"><b style="color:#c00">{s["erros"]}</b>erros</div>'
-            f'<div class="kpi"><b style="color:#d80">{s["avisos"]}</b>avisos</div>')
+    kpis = (f'<div class="kpi"><b>{s["duracao_min"]:.0f} min</b>duration</div>'
+            f'<div class="kpi"><b>{s["passo_s"]:.2f} s</b>step</div>'
+            f'<div class="kpi"><b style="color:#c00">{s["erros"]}</b>errors</div>'
+            f'<div class="kpi"><b style="color:#d80">{s["avisos"]}</b>warnings</div>')
     alerts = [a.as_dict() for a in rep.alerts]
-    mapping = [{"fonte de dados": r.get("fonte", ""), "coluna": r["coluna"], "sinal": r.get("sinal") or "",
+    mapping = [{"data source": r.get("fonte", ""), "coluna": r["coluna"], "sinal": r.get("sinal") or "",
                 "como": r.get("origem", "")} for r in e.columns]
-    runs = [{"regra": r.nome, "avaliada": "sim" if r.avaliada else "não (faltam sinais)",
+    runs = [{"regra": r.nome, "avaliada": "yes" if r.avaliada else "no (missing signals)",
              "alertas": len(r.alertas)} for r in rep.runs]
-    files = [{"fonte de dados": k, "arquivo": str(v),
-              "alinhamento": e.syncs[k].describe() if k in e.syncs else "principal (referência de tempo)"}
+    files = [{"data source": k, "arquivo": str(v),
+              "alinhamento": e.syncs[k].describe() if k in e.syncs else "main (time reference)"}
              for k, v in e.fontes.items()]
     plot = fig.to_html(full_html=False, include_plotlyjs=True, config={"displaylogo": False})
-    return f"""<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
-<title>{html.escape(e.name)} — painel de ensaios</title><style>{CSS}</style></head><body>
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>{html.escape(e.name)} — test dashboard</title><style>{CSS}</style></head><body>
 <h1>{html.escape(e.name)}</h1>
-<p class="sub">Fontes: {html.escape(', '.join(e.fontes))} · Início: {s['inicio'] or 'desconhecido'} · Gerado em {datetime.now():%Y-%m-%d %H:%M} ·  painel v{__version__} · perfil {html.escape(rep.perfil)}</p>
+<p class="sub">Sources: {html.escape(', '.join(e.fontes))} · Start: {s['inicio'] or 'unknown'} · Generated on {datetime.now():%Y-%m-%d %H:%M} ·  dashboard v{__version__} · profile {html.escape(rep.perfil)}</p>
 {kpis}
-<h2>Alertas</h2>{_table(alerts)}
-<h2>Gráficos</h2><p class="sub">Faixas vermelhas/laranja marcam trechos com erro/aviso. Sinais com "(?)" têm alias a confirmar.</p>
+<h2>Alerts</h2>{_table(alerts)}
+<h2>Plots</h2><p class="sub">Red/orange bands mark stretches with errors/warnings. Signals with "(?)" have an alias to be confirmed.</p>
 {plot}
-<details><summary>Regras executadas</summary>{_table(runs)}</details>
-<details><summary>Arquivos (fontes de dados)</summary>{_table(files)}</details>
-<details><summary>Colunas e sinais</summary>{_table(mapping)}</details>
+<details><summary>Rules run</summary>{_table(runs)}</details>
+<details><summary>Files (data sources)</summary>{_table(files)}</details>
+<details><summary>Columns and signals</summary>{_table(mapping)}</details>
 </body></html>"""
 
 

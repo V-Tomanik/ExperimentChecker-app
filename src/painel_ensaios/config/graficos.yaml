@@ -1,32 +1,32 @@
-# GRÁFICOS: painéis da aba Ensaios › Gráficos e do relatório HTML.
+# PLOTS: panels of Validation › Plots and of the HTML report.
 #
-# Como funciona
-# - Cada item de "paineis" é um gráfico, na ordem em que aparece (de cima para baixo).
-# - sinais: o que desenhar no eixo esquerdo. Vale o nome do sinal (Configuração ›
-#   Sinais, ex. T_cell_01) ou o nome original da coluna (ex. BT1, V_MOD), e * ou ?
-#   (ex. "T_cell_*", "BT*"). Sinal que o ensaio não tem é ignorado; nome que não
-#   existe (nem sinal nem coluna) aparece em cinza no título ("nome desconhecido").
-#   Painel sem nenhum sinal não aparece.
-# - sinais_y2 / unidade_y2: sinais e unidade do eixo direito.
-# - tracejado: sinais desenhados com linha tracejada.
-# - faixa: lista de sinais (aceita * e nomes originais) desenhados como UMA faixa
-#   cinza do mínimo ao máximo entre eles, a cada instante. Sem "faixa" (ou vazia):
-#   nenhuma faixa. Os sinais da faixa não aparecem como linhas, a não ser que
-#   também estejam em "sinais".
-#   Opcionais: faixa_ignorar_desvio_K: 5  -> tira da faixa os sinais cuja mediana
-#              fica a mais de 5 K da mediana dos outros (ex. sensor solto)
-#              faixa_valida: [-30, 95]    -> valores fora disto não entram
-# - Os trechos com alerta aparecem pintados (vermelho = erro, laranja = aviso).
+# How it works
+# - Each item in "paineis" is one plot, in the order it appears (top to bottom).
+# - sinais: what to draw on the left axis. Use the signal name (Settings ›
+#   Signals, e.g. T_cell_01) or the original column name (e.g. BT1, V_MOD), and * or ?
+#   (e.g. "T_cell_*", "BT*"). A signal the test does not have is ignored; a name that
+#   does not exist (neither signal nor column) is shown in grey in the title ("unknown name").
+#   A panel without any signal is not shown.
+# - sinais_y2 / unidade_y2: signals and unit of the right axis.
+# - tracejado: signals drawn with a dashed line.
+# - faixa: list of signals (accepts * and original names) drawn as ONE grey band
+#   from the minimum to the maximum among them, at each instant. Without "faixa" (or empty):
+#   no band. The band's signals are not drawn as lines unless they are
+#   also in "sinais".
+#   Optional: faixa_ignorar_desvio_K: 5  -> drops from the band the signals whose median
+#             is more than 5 K from the median of the others (e.g. loose sensor)
+#             faixa_valida: [-30, 95]    -> values outside this are left out
+# - Stretches with alerts are shaded (red = error, orange = warning).
 
 paineis:
   - chave: laco
-    titulo: Temperaturas do laço
+    titulo: Loop temperatures
     unidade: °C
     sinais: [T_heater_out, T_valve_in, T_return, T_cp_in, T_cp_out, T_hx_in, T_hx_out, T_tank_in, T_tank_out,
              T_ctrl_ref, T_amb]
     tracejado: [T_amb]
   - chave: bateria
-    titulo: Bateria / tanque
+    titulo: Battery / tank
     unidade: °C
     faixa: ["T_cell_*"]
     faixa_ignorar_desvio_K: 5
@@ -34,19 +34,19 @@ paineis:
     sinais: ["T_plate_*", T_tank_diag_L, T_tank_diag_C, T_tank_diag_P, T_bat_ctrl]
     tracejado: ["T_plate_*"]
   - chave: atuadores
-    titulo: Atuadores e vazão
+    titulo: Actuators and flow
     unidade: "%"
     sinais: [duty_pct, valve_pct]
     unidade_y2: "L/min  |  Hz"
     sinais_y2: [flow_lpm, flow_tank_lpm, flow_cp_set_lpm, pump_hz]
     tracejado: [pump_hz, flow_cp_set_lpm]
   - chave: eletrico
-    titulo: Elétrico
+    titulo: Electrical
     unidade: V
     sinais: [V_mod]
     unidade_y2: "A  |  %"
     sinais_y2: [I_bat, soc_pct]
     tracejado: [soc_pct]
 
-# Sinais com mínimo e máximo no Resumo Excel (uma coluna "<sinal>_min" e "<sinal>_max").
+# Signals with minimum and maximum in the Excel summary (one column "<signal>_min" and "<signal>_max").
 resumo: [duty_pct, valve_pct, flow_lpm, flow_tank_lpm, pump_hz, T_amb, I_bat, V_mod]

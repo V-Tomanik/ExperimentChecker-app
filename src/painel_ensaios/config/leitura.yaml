@@ -1,58 +1,58 @@
-# LEITURA DE ARQUIVOS: como os arquivos de um ensaio viram um dataset único.
+# FILE READING: how the files of a test become a single dataset.
 #
-# Como funciona
-# 1. Ao abrir uma pasta você escolhe:
-#    - "cada pasta com dados é um ensaio": todos os arquivos de dados de uma
-#      pasta formam UM ensaio (ex. a032: LabVIEW + logger + Orion + fonte);
-#    - ou cada arquivo de dados é um ensaio sozinho (ex. HIL_v2).
-# 2. Cada arquivo é ligado a uma FONTE DE DADOS (um equipamento) pelo nome do
-#    arquivo: vale a primeira fonte de "fontes_de_dados" cujo "arquivo" casa.
-# 3. Cada fonte é lida como uma tabela no tempo (timetable) e as colunas viram
-#    sinais pelos aliases (Configuração › Sinais).
-# 4. As fontes são sincronizadas com a fonte principal (ver "sincronizar") e
-#    unidas num dataset único, no eixo de tempo da principal.
+# How it works
+# 1. When opening a folder you choose:
+#    - "each folder with data is one test": all data files in a folder
+#      form ONE test (e.g. a032: LabVIEW + logger + Orion + power supply);
+#    - or each data file is a test on its own (e.g. HIL_v2).
+# 2. Each file is matched to a DATA SOURCE (an instrument) by the file
+#    name: the first source in "fontes_de_dados" whose "arquivo" matches wins.
+# 3. Each source is read as a time table (timetable) and its columns become
+#    signals through the aliases (Settings › Signals).
+# 4. The sources are synchronized with the main source (see "sincronizar") and
+#    merged into a single dataset, on the main source's time axis.
 
-fuso_horario: Europe/Madrid      # horário dos arquivos (o Orion .mat grava em UTC)
+fuso_horario: Europe/Madrid      # time zone of the files (the Orion .mat is stored in UTC)
 
-# Arquivos considerados dados de ensaio.
+# Files treated as test data.
 extensoes: [.csv, .mat]
-# Arquivo com o mesmo dado em dois formatos (ex. a015_labview.csv e .mat):
-# fica o primeiro desta lista. Cada fonte pode ter o seu "preferir".
+# A file with the same data in two formats (e.g. a015_labview.csv and .mat):
+# the first in this list is kept. Each source can have its own "preferir".
 preferir: [.csv, .mat]
-# Pastas que nunca são lidas (expressão regular sobre o nome da pasta).
+# Folders that are never read (regular expression on the folder name).
 pastas_ignoradas: 'photo|camera|original|_ir$|^\d{6}_ir|^ir$|__pycache__|^\.'
 
-# SINCRONIZAÇÃO
-# Cada fonte é comparada com a principal pelo primeiro sinal da lista que as
-# duas têm. A comparação usa as VARIAÇÕES do sinal (degraus), não o nível, por
-# isso diferenças de calibração entre os dois sensores não atrapalham.
-# - Se as duas fontes têm relógio (data e hora), o atraso é buscado em
-#   ±janela_s em torno do que os relógios dizem.
-# - O LabVIEW não grava a data: o início é estimado pela hora de modificação do
-#   arquivo menos a duração, e a sincronização corrige o erro.
-# - Sem sinal em comum, a fonte fica alinhada só pelo relógio (aviso L02).
-# - razao_pico_min: o melhor atraso precisa ser este tanto melhor que o segundo
-#   melhor; senão o alinhamento é marcado como incerto.
+# SYNCHRONIZATION
+# Each source is compared with the main source using the first signal in the list
+# that both have. The comparison uses the CHANGES of the signal (steps), not the level,
+# so calibration differences between the two sensors do not matter.
+# - If both sources have a clock (date and time), the delay is searched within
+#   ±janela_s of what the clocks say.
+# - LabVIEW does not store the date: the start is estimated from the file's
+#   modification time minus the duration, and the synchronization fixes the error.
+# - With no signal in common, the source is aligned by the clock only (warning L02).
+# - razao_pico_min: the best delay must be this many times better than the second
+#   best; otherwise the alignment is marked as uncertain.
 sincronizar:
   sinais: [V_mod, flow_lpm]
-  janela_s: 3600   # o relógio da fonte Cinergia chegou a estar ~54 min errado (a032)
+  janela_s: 3600   # the Cinergia supply clock was off by ~54 min (a032)
   razao_pico_min: 1.5
 
-# FONTES DE DADOS (a ordem importa: vale a primeira que casar com o arquivo).
-#   arquivo:    expressão regular sobre o nome do arquivo (sem maiúsculas/minúsculas)
-#   leitor:     formato do conteúdo. Opcional: sem ele o app reconhece pelo conteúdo.
-#               labview, labview_antigo (sem cabeçalho), keysight, orion, cinergia,
-#               mat, orion_erros (lista de erros do BMS), ignorar (não lê)
-#   principal:  true = referência de tempo do ensaio. Se houver mais de uma, vale a
-#               primeira presente; sem nenhuma, a primeira fonte encontrada.
-#   sincronizar: lista de sinais só para esta fonte (substitui a geral)
-#   janela_s:   busca do atraso só para esta fonte (substitui a geral)
-#   preferir:   ordem de extensões só para esta fonte
+# DATA SOURCES (order matters: the first one that matches the file wins).
+#   arquivo:    regular expression on the file name (case-insensitive)
+#   leitor:     content format. Optional: without it the app detects it from the content.
+#               labview, labview_antigo (no header), keysight, orion, cinergia,
+#               mat, orion_erros (BMS error list), ignorar (not read)
+#   principal:  true = default time reference of the test (can be changed in Import).
+#               If there is more than one, the first present wins; with none, the first source found.
+#   sincronizar: list of signals for this source only (replaces the general one)
+#   janela_s:   delay search for this source only (replaces the general one)
+#   preferir:   extension order for this source only
 fontes_de_dados:
   ignorar:     {arquivo: 'labview_raw|system_inputs|^current|^u_|indexmap|^ctg', leitor: ignorar}
   orion_erros: {arquivo: 'error', leitor: orion_erros}
   labview:     {arquivo: 'labview', principal: true}
   logger:      {arquivo: 'logger', leitor: keysight}
-  orion:       {arquivo: 'orion', preferir: [.mat, .csv]}   # o CSV do Orion pode ter 300 MB
+  orion:       {arquivo: 'orion', preferir: [.mat, .csv]}   # the Orion CSV can be 300 MB
   source:      {arquivo: 'source', leitor: cinergia}
-  outros:      {arquivo: '.', principal: true}                # qualquer outro arquivo de dados
+  outros:      {arquivo: '.', principal: true}                # any other data file

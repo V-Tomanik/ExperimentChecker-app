@@ -107,7 +107,7 @@ def fmt_min(t: float) -> str:
 def summarize_intervals(segs, limit=3) -> str:
     txt = "; ".join(f"{fmt_min(a)}–{fmt_min(b)}" for a, b in segs[:limit])
     if len(segs) > limit:
-        txt += f" e mais {len(segs) - limit}"
+        txt += f" and {len(segs) - limit} more"
     return txt
 
 
@@ -116,7 +116,7 @@ def _alerts_from_segments(segs, **kw) -> list[Alert]:
     out = [Alert(t_ini=a, t_fim=b, **kw) for a, b in segs[:5]]
     if len(segs) > 5:
         extra = dict(kw)
-        extra["detalhe"] = (kw.get("detalhe", "") + f" (+{len(segs) - 5} trechos semelhantes)").strip()
+        extra["detalhe"] = (kw.get("detalhe", "") + f" (+{len(segs) - 5} similar stretches)").strip()
         out.append(Alert(t_ini=segs[5][0], t_fim=segs[-1][1], **extra))
     return out
 
@@ -158,7 +158,7 @@ def run_rule(ctx: Context, r: dict, ev) -> RuleRun:
     except NotApplicable as ex:
         return RuleRun(nome, False, [], codigo, motivo=str(ex))
     except Exception as ex:  # noqa: BLE001 - uma regra com defeito não derruba o painel
-        return RuleRun(nome, True, [Alert("aviso", "leitura", "X00", f"Falha na regra {codigo} ({nome})",
+        return RuleRun(nome, True, [Alert("aviso", "leitura", "X00", f"Rule {codigo} failed ({nome})",
                                           str(ex))], codigo)
 
 
@@ -172,6 +172,39 @@ def run(e: Ensaio, perfil=None) -> Report:
     return Report(e, runs, prof.nome)
 
 
+# nomes das colunas em inglês no Excel e no relatório HTML
+EN_COLS = {
+    "ensaio": "test", "pasta": "folder", "descricao": "description", "importado": "imported", "fontes": "sources",
+    "inicio": "start", "duracao_min": "duration_min", "passo_s": "step_s", "amostras": "samples",
+    "com_bateria": "with_battery", "erros": "errors", "avisos": "warnings", "perfil": "profile",
+    "falha_leitura": "read_failure", "nivel": "level", "categoria": "category", "codigo": "code",
+    "titulo": "title", "detalhe": "detail", "sinais": "signals", "t_ini_min": "t_start_min",
+    "t_fim_min": "t_end_min", "coluna": "column", "sinal": "signal", "como": "how", "regra": "rule",
+    "avaliada": "evaluated", "alertas": "alerts", "arquivo": "file", "alinhamento": "alignment",
+}
+
+
+NIVEL_EN = {"erro": "error", "aviso": "warning", "info": "info"}
+CATEGORIA_EN = {"qualidade": "quality", "fisica": "physics", "leitura": "reading", "usuario": "user"}
+
+
+def en_val(col, v):
+    """Valor como aparece para o usuário (nível e categoria em inglês)."""
+    if col == "nivel":
+        return NIVEL_EN.get(v, v)
+    if col == "categoria":
+        return CATEGORIA_EN.get(v, v)
+    return v
+
+
+def em_ingles(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    for c in ("nivel", "categoria"):
+        if c in df:
+            df[c] = df[c].map(lambda v, c=c: en_val(c, v))
+    return df.rename(columns=lambda c: EN_COLS.get(c, c))
+
+
 def summary(rep: Report) -> dict:
     """Uma linha do resumo Excel: dados do ensaio e mín/máx dos sinais de graficos.yaml › resumo."""
     e = rep.ensaio
@@ -179,11 +212,11 @@ def summary(rep: Report) -> dict:
     s = {
         "ensaio": e.name, "pasta": str(e.ref.folder),
         "descricao": str((e.receita or {}).get("descricao") or ""),
-        "importado": "sim" if e.dataset_unificado is not None else "não",
+        "importado": "yes" if e.dataset_unificado is not None else "no",
         "fontes": ", ".join(e.fontes),
         "inicio": e.t0.isoformat(sep=" ", timespec="seconds") if e.t0 else "",
         "duracao_min": round(e.duration_s / 60, 1), "passo_s": round(e.dt_s, 3), "amostras": len(df),
-        "com_bateria": "sim" if e.com_bateria else "não",
+        "com_bateria": "yes" if e.com_bateria else "no",
         "erros": rep.count("erro"), "avisos": rep.count("aviso"), "perfil": rep.perfil,
     }
     for sig in config.load("graficos").get("resumo") or []:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "painel-ensaios"
-version = "0.5.4"
+version = "0.6.0"
 description = "Painel para interpretar ensaios térmicos do rig bateria / emulador (CMT-UPV)"
 readme = "README.md"
 requires-python = ">=3.11"

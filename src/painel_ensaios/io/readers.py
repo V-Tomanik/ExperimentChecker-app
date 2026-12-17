@@ -129,7 +129,7 @@ def read_labview(path: Path) -> RawTable:
                      names=header, dtype=float, na_values=["NaN", "nan", "Inf", "-Inf"])
     notes = []
     if bad:
-        notes.append(f"{bad} linha(s) com número de campos diferente do cabeçalho foram ignoradas")
+        notes.append(f"{bad} line(s) with a different number of fields than the header were ignored")
     df["t_s"] = _time_from_columns(df)
     return RawTable("labview", path, df, notes=notes)
 
@@ -143,7 +143,7 @@ def read_legacy(path: Path) -> RawTable:
     df.columns = names[: df.shape[1]]
     df["t_s"] = (df["iterations"] - df["iterations"].iloc[0]) * float(sc["legacy_dt_s"])
     return RawTable("legacy", path, df,
-                    notes=["Arquivo antigo sem cabeçalho: colunas e passo de 0,1 s assumidos (T1–T4 a confirmar)"])
+                    notes=["Old file without a header: columns and 0.1 s step assumed (T1–T4 to be confirmed)"])
 
 
 # ---------------------------------------------------------------- Keysight
@@ -219,7 +219,7 @@ def read_source(path: Path) -> RawTable:
     out["t_s"] = (tod - tod.dropna().iloc[0]).dt.total_seconds()
     out["tod_s"] = tod.dt.total_seconds()
     return RawTable("source", path, out, time_of_day_only=True,
-                    notes=["Fonte Cinergia: o arquivo só traz a hora do dia (sem data)"])
+                    notes=["Cinergia source: the file only has the time of day (no date)"])
 
 
 # ---------------------------------------------------------------- MATLAB
@@ -229,7 +229,7 @@ def read_mat(path: Path) -> RawTable:
     data = matio.load_from_mat(str(path))
     frames = [v for k, v in data.items() if isinstance(v, pd.DataFrame)]
     if not frames:
-        raise ValueError("o .mat não contém uma tabela")
+        raise ValueError("the .mat does not contain a table")
     df = frames[0].copy()
     t0 = None
     if "Time" in df and df["Time"].dtype == object:   # Orion: Time vem como texto

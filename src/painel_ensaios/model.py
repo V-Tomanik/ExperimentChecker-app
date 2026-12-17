@@ -237,7 +237,7 @@ def _read(fo: Fonte, path: Path, todas_colunas: bool = False):
         return readers.read_mat(path)
     leitor = fo.leitor or readers.leitor_de(path)
     if leitor not in readers.LEITORES:
-        raise ValueError(f"formato não reconhecido (defina 'leitor' da fonte {fo.nome})")
+        raise ValueError(f"format not recognized (set 'leitor' for source {fo.nome})")
     if leitor == "orion":
         return readers.read_orion(path, todas_colunas=todas_colunas)
     return readers.LEITORES[leitor](path)
@@ -256,8 +256,8 @@ def load(ref: TestRef, with_orion: bool = True, progress=None, bruto: bool = Fal
     alinhar(e, lidas)
     _merge(e, [l for l in lidas if l.ok])
     e.fontes = {l.fonte.nome: l.path for l in lidas}
-    e.notes.append("Ensaio não importado: lido direto dos arquivos das fontes (a aba Importação gera o "
-                   "dataset unificado)")
+    e.notes.append("Test not imported: read directly from the source files (the Import tab builds the "
+                   "unified dataset)")
     e.load_seconds = time.time() - t_start
     return e
 
@@ -280,15 +280,15 @@ def ler_fontes(ref: TestRef, e: Ensaio, with_orion: bool = True, progress=None,
                     pass
             continue
         if not with_orion and (nome == "orion" or leitor == "orion"):
-            e.notes.append(f"Orion não lido ({path.name}): opção 'Ler Orion' desligada")
+            e.notes.append(f"Orion not read ({path.name}): 'Read Orion' option off")
             continue
         if leitor is None and path.suffix.lower() != ".mat":
             continue       # não é um arquivo de dados (ex. perfil de entrada)
         try:
-            say(f"Lendo {path.name}")
+            say(f"Reading {path.name}")
             raw = _read(fo, path, todas_colunas)
         except Exception as ex:  # noqa: BLE001 - mostra o problema sem derrubar o ensaio
-            e.notes.append(f"Falha ao ler {path.name} (fonte {nome}): {ex}")
+            e.notes.append(f"Failed to read {path.name} (source {nome}): {ex}")
             continue
         e.notes += raw.notes
         df = raw.df
@@ -302,7 +302,7 @@ def ler_fontes(ref: TestRef, e: Ensaio, with_orion: bool = True, progress=None,
         lidas.append(_Lida(fo, path, c, raw.t0, False, tod0, raw=df if todas_colunas else None))
 
     if not lidas:
-        raise ValueError("nenhum arquivo de dados reconhecido")
+        raise ValueError("no recognized data file")
     return lidas
 
 
@@ -314,7 +314,7 @@ def alinhar(e: Ensaio, lidas: list[_Lida], principal: str | None = None):
     escolhida = next((l for l in lidas if principal and l.fonte.nome == principal), None)
     prim = escolhida or next((l for l in lidas if l.fonte.principal), lidas[0])
     if escolhida is None and not prim.fonte.principal:
-        e.notes.append(f"Nenhuma fonte principal presente: {prim.fonte.nome} usada como referência de tempo")
+        e.notes.append(f"No main source present: {prim.fonte.nome} used as the time reference")
     lidas.remove(prim)
     lidas.insert(0, prim)
     if prim.t0 is None and prim.tod0_s is not None:
@@ -330,14 +330,14 @@ def alinhar(e: Ensaio, lidas: list[_Lida], principal: str | None = None):
             elif t < est - timedelta(hours=12):
                 t += timedelta(days=1)
             prim.t0, prim.t0_estimated = t, outra is None
-            e.notes.append(f"{prim.path.name} só tem a hora do dia: a data ({t:%Y-%m-%d}) veio "
-                           + (f"do relógio de {outra.fonte.nome}" if outra else "da modificação do arquivo"))
+            e.notes.append(f"{prim.path.name} only has the time of day: the date ({t:%Y-%m-%d}) came "
+                           + (f"from the clock of {outra.fonte.nome}" if outra else "from the file modification time"))
     if prim.t0 is None and prim.tod0_s is None:
         # o LabVIEW não grava a data: início = hora de modificação do arquivo − duração
         prim.t0 = mtime_start(prim.path, float(prim.canon.df["t_s"].iloc[-1]) if len(prim.canon.df) else 0.0)
         prim.t0_estimated = prim.t0 is not None
         if prim.t0 is not None:
-            e.notes.append(f"Início estimado pela data de modificação de {prim.path.name} ({prim.t0:%Y-%m-%d %H:%M})")
+            e.notes.append(f"Start estimated from the modification time of {prim.path.name} ({prim.t0:%Y-%m-%d %H:%M})")
     e.t0, e.t0_estimated = prim.t0, prim.t0_estimated
 
     # --- sincroniza as outras fontes: com a principal quando têm um sinal em comum com
@@ -405,12 +405,12 @@ def _sync(e: Ensaio, prim: _Lida, l: _Lida, base: _Lida | None = None, base_off:
         l.t0_estimated = l.t0 is not None
     clock = (l.t0 - prim.t0).total_seconds() if (l.t0 is not None and prim.t0 is not None) else None
     estimado = l.t0_estimated or prim.t0_estimated
-    porque_aprox = (f" O {pnome} não grava a data: o início dele foi estimado pela hora em que o arquivo foi "
-                    "salvo pela última vez menos a duração do ensaio, então este alinhamento pode errar de "
-                    "segundos a minutos.") if prim.t0_estimated else (
-                    f" O {nome} não grava a data: o início foi estimado pela hora em que o arquivo foi salvo "
-                    "pela última vez menos a duração, então pode errar de segundos a minutos.") if estimado else ""
-    corrigir = " Confira no gráfico da Importação e corrija com o Ajuste manual se as curvas não coincidirem."
+    porque_aprox = (f" {pnome} does not store the date: its start was estimated from the time the file was "
+                    "last saved minus the test duration, so this alignment can be off by "
+                    "seconds to minutes.") if prim.t0_estimated else (
+                    f" {nome} does not store the date: the start was estimated from the time the file was last saved "
+                    "minus the duration, so it can be off by seconds to minutes.") if estimado else ""
+    corrigir = " Check it in the Import plot and fix it with the Manual adjustment if the curves do not match."
 
     ref_sig = _sync_signal(base, l)
     res = None
@@ -423,36 +423,36 @@ def _sync(e: Ensaio, prim: _Lida, l: _Lida, base: _Lida | None = None, base_off:
             res = sync.xcorr_offset(tb, bdf[ref_sig], adf["t_s"], adf[ref_sig])
         res.sinal, res.base = ref_sig, bnome
         if res.method == "correlacao" and not res.reliable:
-            amb = (f"Comparando as variações de {ref_sig} do {nome} com as do {bnome}, nenhum atraso se destaca "
-                   f"(o melhor é só {res.peak_ratio:.2f}× melhor que o segundo; o normal é acima de "
-                   f"{float(sc.get('razao_pico_min', 1.5)):g}×). Isso acontece quando o sinal quase não varia ou "
-                   "varia igual em vários momentos.")
+            amb = (f"Comparing the variations of {ref_sig} in {nome} with those in {bnome}, no delay stands out "
+                   f"(the best is only {res.peak_ratio:.2f}× better than the second; normally it is above "
+                   f"{float(sc.get('razao_pico_min', 1.5)):g}×). This happens when the signal barely changes or "
+                   "changes the same way at several moments.")
             if clock is not None:
-                e.sync_notes.append((f"{nome}: alinhamento automático incerto (pelo relógio)",
-                                     amb + " Foi usado o relógio dos arquivos." + porque_aprox + corrigir))
+                e.sync_notes.append((f"{nome}: uncertain automatic alignment (by the clock)",
+                                     amb + " The file clocks were used." + porque_aprox + corrigir))
                 res = sync.SyncResult(clock, float("nan"), "relogio")
             else:
-                e.sync_notes.append((f"{nome}: alinhamento automático incerto",
-                                     amb + f" Foi usado o melhor atraso ({res.offset_s:+.0f} s)." + corrigir))
+                e.sync_notes.append((f"{nome}: uncertain automatic alignment",
+                                     amb + f" The best delay was used ({res.offset_s:+.0f} s)." + corrigir))
         elif res.method == "nenhum":
             res = None
     if res is None:
         if clock is None:
-            e.sync_notes.append((f"{nome}: não foi possível alinhar",
-                                 f"O {nome} não tem relógio nem sinal em comum com as outras fontes "
-                                 f"({', '.join(sc.get('sinais') or []) or 'nenhum definido'}); ficou fora do dataset."))
+            e.sync_notes.append((f"{nome}: could not be aligned",
+                                 f"{nome} has neither a clock nor a signal in common with the other sources "
+                                 f"({', '.join(sc.get('sinais') or []) or 'none defined'}); it was left out of the dataset."))
             l.ok = False
             e.syncs[nome] = sync.SyncResult(0.0, float("nan"), "nenhum")
             return
         res = sync.SyncResult(clock, float("nan"), "relogio")
         if ref_sig:
-            motivo = (f"A comparação de {ref_sig} com o {bnome} não achou o atraso em ±{janela:.0f} s do que os "
-                      "relógios dizem.")
+            motivo = (f"Comparing {ref_sig} with {bnome} did not find the delay within ±{janela:.0f} s of what the "
+                      "clocks say.")
         else:
-            motivo = (f"O {nome} não tem nenhum sinal de sincronização "
-                      f"({', '.join(sc.get('sinais') or []) or 'nenhum definido'}) em comum com as outras fontes.")
+            motivo = (f"{nome} has no synchronization signal "
+                      f"({', '.join(sc.get('sinais') or []) or 'none defined'}) in common with the other sources.")
         if estimado or ref_sig:
-            titulo = f"{nome}: alinhado só pelo relógio" + (" (início estimado)" if estimado else "")
+            titulo = f"{nome}: aligned by the clock only" + (" (estimated start)" if estimado else "")
             e.sync_notes.append((titulo, motivo + porque_aprox + corrigir))
     l.offset_s = res.offset_s
     e.syncs[nome] = res

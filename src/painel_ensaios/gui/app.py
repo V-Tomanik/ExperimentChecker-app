@@ -82,7 +82,7 @@ class PlotStack(pg.GraphicsLayoutWidget):
     def _make_plot(self, row, title, ylabel, y2label, ausentes=()):
         tit = f"<b>{html.escape(title)}</b>"
         if ausentes:
-            tit += (f"<span style='color:#999; font-size:8pt'>  (nome desconhecido: "
+            tit += (f"<span style='color:#999; font-size:8pt'>  (unknown name: "
                     f"{html.escape(', '.join(ausentes[:8]))}{'…' if len(ausentes) > 8 else ''})</span>")
         p = self.addPlot(row=row, col=0, title=tit)
         p.showGrid(x=True, y=True, alpha=0.25)
@@ -152,7 +152,7 @@ class PlotStack(pg.GraphicsLayoutWidget):
             if vb2 is not None:
                 vb2.enableAutoRange(axis=pg.ViewBox.YAxis)
         if self.plots:
-            self.plots[-1].setLabel("bottom", "Tempo (min)")
+            self.plots[-1].setLabel("bottom", "Time (min)")
             self.plots[0].setXRange(t[0], t[-1], padding=0.01)
         _ = dur
 
@@ -172,7 +172,7 @@ class Explorer(QtWidgets.QWidget):
         super().__init__()
         lay = QtWidgets.QHBoxLayout(self)
         left = QtWidgets.QVBoxLayout()
-        self.filter = QtWidgets.QLineEdit(placeholderText="filtrar sinais…")
+        self.filter = QtWidgets.QLineEdit(placeholderText="filter signals…")
         self.list = QtWidgets.QListWidget()
         left.addWidget(self.filter)
         left.addWidget(self.list)
@@ -182,7 +182,7 @@ class Explorer(QtWidgets.QWidget):
         self.plot = pg.PlotWidget()
         self.plot.showGrid(x=True, y=True, alpha=0.25)
         self.plot.addLegend()
-        self.plot.setLabel("bottom", "Tempo (min)")
+        self.plot.setLabel("bottom", "Time (min)")
         self.plot.setDownsampling(auto=True, mode="peak")
         self.plot.setClipToView(True)
         lay.addWidget(w)
@@ -233,33 +233,33 @@ class OpenDialog(QtWidgets.QDialog):
 
     def __init__(self, parent, folder: str, por_pasta: bool, perfil: str | None):
         super().__init__(parent)
-        self.setWindowTitle("Abrir ensaios")
+        self.setWindowTitle("Open tests")
         self.setMinimumWidth(620)
         lay = QtWidgets.QVBoxLayout(self)
         row = QtWidgets.QHBoxLayout()
         self.ed = QtWidgets.QLineEdit(folder)
-        b = QtWidgets.QPushButton("Escolher…")
+        b = QtWidgets.QPushButton("Choose…")
         b.clicked.connect(self._browse)
-        row.addWidget(QtWidgets.QLabel("Pasta:"))
+        row.addWidget(QtWidgets.QLabel("Folder:"))
         row.addWidget(self.ed, 1)
         row.addWidget(b)
         lay.addLayout(row)
-        self.chk = QtWidgets.QCheckBox("Cada pasta com arquivos de dados é um ensaio (junta os arquivos dela)")
+        self.chk = QtWidgets.QCheckBox("Each folder with data files is one test (joins its files)")
         self.chk.setChecked(por_pasta)
-        self.chk.setToolTip("Marcado: todos os .csv/.mat de uma pasta formam um ensaio (ex. a032: LabVIEW + logger + "
-                            "Orion + fonte), sincronizados e unidos num dataset único.\n"
-                            "Desmarcado: cada arquivo de dados é um ensaio sozinho (ex. HIL_v2).")
+        self.chk.setToolTip("Checked: all .csv/.mat files in a folder form one test (e.g. a032: LabVIEW + logger + "
+                            "Orion + power supply), synchronized and merged into a single dataset.\n"
+                            "Unchecked: each data file is a test on its own (e.g. HIL_v2).")
         lay.addWidget(self.chk)
         info = QtWidgets.QLabel(
-            "As subpastas também são lidas. Cada arquivo é ligado a uma <i>fonte de dados</i> pelo nome "
-            "(Configuração › Leitura de arquivos). Quando o mesmo arquivo existe em .csv e .mat, fica o .csv.")
+            "Subfolders are read too. Each file is matched to a <i>data source</i> by its name "
+            "(Settings › File reading). When the same file exists as .csv and .mat, the .csv is used.")
         info.setWordWrap(True)
         info.setStyleSheet("color:#555")
         lay.addWidget(info)
         row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("Perfil de verificação:"))
+        row.addWidget(QtWidgets.QLabel("Check profile:"))
         self.cmb = QtWidgets.QComboBox()
-        self.cmb.setToolTip("Conjunto de regras usado nestes ensaios (Configuração › Perfis)")
+        self.cmb.setToolTip("Set of rules used on these tests (Settings › Profiles)")
         for p in profiles.list_profiles():
             if not p.erros:
                 self.cmb.addItem(p.nome, p.nome)
@@ -269,13 +269,13 @@ class OpenDialog(QtWidgets.QDialog):
         row.addWidget(self.cmb, 1)
         lay.addLayout(row)
         bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        bb.button(QtWidgets.QDialogButtonBox.Ok).setText("Abrir")
+        bb.button(QtWidgets.QDialogButtonBox.Ok).setText("Open")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
     def _browse(self):
-        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Pasta com os ensaios", self.ed.text())
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Folder with the tests", self.ed.text())
         if d:
             self.ed.setText(d)
 
@@ -291,11 +291,11 @@ class OpenDialog(QtWidgets.QDialog):
 
 # ------------------------------------------------------------------ janela
 class MainWindow(QtWidgets.QMainWindow):
-    COLS = ["Ensaio", "Importado", "Fontes", "Erros", "Avisos", "Duração (min)"]
+    COLS = ["Test", "Imported", "Sources", "Errors", "Warnings", "Duration (min)"]
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"Painel de ensaios térmicos v{__version__}")
+        self.setWindowTitle(f"Thermal test dashboard v{__version__}")
         self.resize(1500, 950)
         self.settings = QtCore.QSettings("UPV-CMT", "PainelEnsaios")
         self.refs: list[model.TestRef] = []
@@ -324,41 +324,41 @@ class MainWindow(QtWidgets.QMainWindow):
         def act(txt, fn, tip):
             a = tb.addAction(txt, fn)
             a.setToolTip(tip)
-        act("📂 Abrir pasta…", self.choose_folder, "Escolhe a pasta com os ensaios (só os nomes são lidos agora)")
-        act("📥 Importar todos", self.import_all, "Gera o dataset unificado de todos os ensaios da lista "
-            "(alinhamento automático, ou a receita salva de cada ensaio)")
-        act("🔍 Verificar todos", self.check_all, "Lê e verifica todos os ensaios da lista")
-        act("💾 Relatório HTML", self.export_html, "Salva gráficos e alertas do ensaio aberto num HTML interativo")
-        act("📊 Resumo Excel", self.export_excel, "Uma linha por ensaio verificado e uma aba com todos os alertas")
+        act("📂 Open folder…", self.choose_folder, "Choose the folder with the tests (only the names are read now)")
+        act("📥 Import all", self.import_all, "Builds the unified dataset of every test in the list "
+            "(automatic alignment, or each test's saved recipe)")
+        act("🔍 Check all", self.check_all, "Reads and checks every test in the list")
+        act("💾 HTML report", self.export_html, "Saves plots and alerts of the open test as an interactive HTML")
+        act("📊 Excel summary", self.export_excel, "One row per checked test and a sheet with all alerts")
         self.cmb_perfil = QtWidgets.QComboBox()
         self.cmb_perfil.setMinimumWidth(200)
-        self.cmb_perfil.setToolTip("Perfil de verificação usado em todos os ensaios da lista. Mudar refaz as "
-                                   "verificações sem reler os arquivos.")
+        self.cmb_perfil.setToolTip("Check profile used on every test in the list. Changing it reruns the "
+                                   "checks without rereading the files.")
         self.cmb_perfil.activated.connect(lambda _: self.rerun_checks())
         self._fill_profile_combo()
 
         mb = self.menuBar()
-        m = mb.addMenu("Arquivo")
-        m.addAction("Abrir pasta de ensaios…", self.choose_folder)
-        m.addAction("Relatório HTML do ensaio aberto…", self.export_html)
-        m.addAction("Resumo Excel…", self.export_excel)
+        m = mb.addMenu("File")
+        m.addAction("Open test folder…", self.choose_folder)
+        m.addAction("HTML report of the open test…", self.export_html)
+        m.addAction("Excel summary…", self.export_excel)
         m.addSeparator()
-        m.addAction("Sair", self.close)
-        m = mb.addMenu("Configuração")
-        m.addAction("Pasta de configuração…", self.choose_config_dir)
-        m.addAction("Abrir a pasta de configuração", self.open_config_dir)
-        m.addAction("Recarregar configuração", self.reload_config)
-        m = mb.addMenu("Ajuda")
-        m.addAction("Guia do app", lambda: self.main.setCurrentWidget(self.help))
+        m.addAction("Quit", self.close)
+        m = mb.addMenu("Settings")
+        m.addAction("Settings folder…", self.choose_config_dir)
+        m.addAction("Open the settings folder", self.open_config_dir)
+        m.addAction("Reload settings", self.reload_config)
+        m = mb.addMenu("Help")
+        m.addAction("App guide", lambda: self.main.setCurrentWidget(self.help))
 
         split = QtWidgets.QSplitter()
         pl.addWidget(split, 1)
         left = QtWidgets.QWidget()
         ll = QtWidgets.QVBoxLayout(left)
         ll.setContentsMargins(4, 4, 4, 4)
-        self.lbl_root = QtWidgets.QLabel("Nenhuma pasta aberta")
+        self.lbl_root = QtWidgets.QLabel("No folder open")
         self.lbl_root.setWordWrap(True)
-        self.filter = QtWidgets.QLineEdit(placeholderText="filtrar ensaios (ex. a03, HIL)…")
+        self.filter = QtWidgets.QLineEdit(placeholderText="filter tests (e.g. a03, HIL)…")
         self.filter.textChanged.connect(self._filter_tests)
         self.table = QtWidgets.QTableWidget(0, len(self.COLS))
         self.table.setHorizontalHeaderLabels(self.COLS)
@@ -379,7 +379,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs = QtWidgets.QTabWidget()
         self.stack = PlotStack()
         self.alert_table = QtWidgets.QTableWidget(0, 6)
-        self.alert_table.setHorizontalHeaderLabels(["Nível", "Categoria", "Título", "Detalhe", "Início (min)", "Fim (min)"])
+        self.alert_table.setHorizontalHeaderLabels(["Level", "Category", "Title", "Detail", "Start (min)", "End (min)"])
         self.alert_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.alert_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         ah = self.alert_table.horizontalHeader()
@@ -390,14 +390,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.alert_table.cellDoubleClicked.connect(self._zoom_alert)
         self.summary = QtWidgets.QTextBrowser()
         self.explorer = Explorer()
-        self.tabs.addTab(self.stack, "Gráficos")
-        self.tabs.addTab(self.alert_table, "Alertas")
-        self.tabs.addTab(self.summary, "Resumo")
-        self.tabs.addTab(self.explorer, "Explorar sinais")
-        for i, t in enumerate(["Gráficos empilhados com o mesmo eixo de tempo; faixas = trechos com erro/aviso",
-                               "Lista de alertas; duplo clique leva ao trecho nos gráficos",
-                               "Características, fontes de dados e alinhamento, regras avaliadas e colunas",
-                               "Escolha livre de sinais num gráfico"]):
+        self.tabs.addTab(self.stack, "Plots")
+        self.tabs.addTab(self.alert_table, "Alerts")
+        self.tabs.addTab(self.summary, "Summary")
+        self.tabs.addTab(self.explorer, "Explore signals")
+        for i, t in enumerate(["Stacked plots sharing the time axis; bands = stretches with errors/warnings",
+                               "List of alerts; double-click jumps to the stretch in the plots",
+                               "Characteristics, data sources and alignment, evaluated rules and columns",
+                               "Free choice of signals in one plot"]):
             self.tabs.setTabToolTip(i, t)
         self.importer = ImportPanel()
         self.importer.gerado.connect(self._on_imported)
@@ -405,12 +405,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.right = QtWidgets.QTabWidget()
         self.right.setStyleSheet("QTabWidget#right > QTabBar::tab { padding: 6px 18px; font-weight: bold; }")
         self.right.setObjectName("right")
-        self.right.addTab(self.importer, "📥  Importação")
+        self.right.addTab(self.importer, "📥  Import")
         val = QtWidgets.QWidget()
         vl = QtWidgets.QVBoxLayout(val)
         vl.setContentsMargins(0, 4, 0, 0)
         bar = QtWidgets.QHBoxLayout()
-        bar.addWidget(QtWidgets.QLabel("Perfil de verificação:"))
+        bar.addWidget(QtWidgets.QLabel("Check profile:"))
         bar.addWidget(self.cmb_perfil)
         self.lbl_perfil = QtWidgets.QLabel("")
         self.lbl_perfil.setStyleSheet("color:#a65f00")
@@ -421,10 +421,10 @@ class MainWindow(QtWidgets.QMainWindow):
         vl.addLayout(bar)
         vl.addWidget(self.tabs, 1)
         self.val_page = val
-        self.right.addTab(val, "✅  Validação")
-        self.right.setTabToolTip(0, "Junta as fontes de dados do ensaio no dataset unificado (alinhamento, cortes, "
-                                    "descrição e observações)")
-        self.right.setTabToolTip(1, "Verificações sobre o dataset unificado: gráficos, alertas, resumo e sinais")
+        self.right.addTab(val, "✅  Validation")
+        self.right.setTabToolTip(0, "Merges the test's data sources into the unified dataset (alignment, cuts, "
+                                    "description and notes)")
+        self.right.setTabToolTip(1, "Checks on the unified dataset: plots, alerts, summary and signals")
         self.right.setCurrentIndex(1)
         self._fill_profile_combo()
         self.right.currentChanged.connect(lambda _: self._refresh_right())
@@ -442,12 +442,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.main.setDocumentMode(True)
         self.main.setStyleSheet("QTabWidget#main > QTabBar::tab { padding: 8px 22px; font-weight: bold; }")
         self.main.setObjectName("main")
-        self.main.addTab(page, "🧪  Ensaios")
-        self.main.addTab(self.config, "⚙  Configuração")
-        self.main.addTab(self.help, "❓  Ajuda")
-        self.main.setTabToolTip(0, "Abrir e verificar ensaios: gráficos, alertas, resumo e sinais")
-        self.main.setTabToolTip(1, "Perfis, verificações (regras), sinais, leitura de arquivos e gráficos")
-        self.main.setTabToolTip(2, "Guia de uso, formatos, tipos de regra e funções das expressões")
+        self.main.addTab(page, "🧪  Tests")
+        self.main.addTab(self.config, "⚙  Settings")
+        self.main.addTab(self.help, "❓  Help")
+        self.main.setTabToolTip(0, "Open and check tests: plots, alerts, summary and signals")
+        self.main.setTabToolTip(1, "Profiles, checks (rules), signals, file reading and plots")
+        self.main.setTabToolTip(2, "User guide, formats, rule types and expression functions")
         self.main.currentChanged.connect(self._on_tab)
         self.setCentralWidget(self.main)
         self.status = self.statusBar()
@@ -459,7 +459,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._watch_timer.timeout.connect(self._external_reload)
         self._watch_pending = set()
         self._watch_config()
-        self.status.showMessage("Abra a pasta com os ensaios (Pump Tests, DETEBAT Tests, HIL…)")
+        self.status.showMessage("Open the folder with the tests (Pump Tests, DETEBAT Tests, HIL…)")
 
     # --- pastas e ensaios
     def _por_pasta(self) -> bool:
@@ -482,8 +482,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._root, self._root_por_pasta = root, por_pasta
         self.refs = model.discover(root, por_pasta=por_pasta)
         self.reports.clear()
-        modo = "cada pasta com dados é um ensaio" if por_pasta else "cada arquivo é um ensaio"
-        self.lbl_root.setText(f"<b>{html.escape(str(root))}</b><br>{len(self.refs)} ensaio(s) · {modo}")
+        modo = "each folder with data is one test" if por_pasta else "each file is one test"
+        self.lbl_root.setText(f"<b>{html.escape(str(root))}</b><br>{len(self.refs)} test(s) · {modo}")
         self.table.setRowCount(len(self.refs))
         for r, ref in enumerate(self.refs):
             name = QtWidgets.QTableWidgetItem(ref.name)
@@ -493,7 +493,7 @@ class MainWindow(QtWidgets.QMainWindow):
             for c in range(1, len(self.COLS)):
                 self.table.setItem(r, c, QtWidgets.QTableWidgetItem(""))
             self._mark_imported(r, ref)
-        self.status.showMessage(f"{len(self.refs)} ensaio(s) encontrados. Clique num ensaio para abrir.")
+        self.status.showMessage(f"{len(self.refs)} test(s) found. Click a test to open it.")
 
     def _filter_tests(self, txt):
         for r in range(self.table.rowCount()):
@@ -510,7 +510,7 @@ class MainWindow(QtWidgets.QMainWindow):
             it.setToolTip(ingest.resumo_receita(ingest.ler_receita(ref)))
         else:
             it.setText("—")
-            it.setToolTip("Sem dataset unificado: a validação lê os arquivos das fontes direto")
+            it.setToolTip("No unified dataset: validation reads the source files directly")
         it.setTextAlignment(QtCore.Qt.AlignCenter)
 
     def _selected_ref(self):
@@ -552,13 +552,13 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         novos = [r for r in self.refs if not ingest.existe(r)]
         box = QtWidgets.QMessageBox(self)
-        box.setWindowTitle("Importar todos")
-        box.setText(f"{len(self.refs)} ensaio(s) na lista, {len(novos)} ainda sem dataset unificado.")
-        box.setInformativeText("Cada ensaio usa o alinhamento automático ou, se já foi importado, a receita "
-                               "salva (ajustes, cortes, descrição). Os arquivos das fontes não são alterados.")
-        b_novos = box.addButton(f"Só os não importados ({len(novos)})", QtWidgets.QMessageBox.AcceptRole)
-        b_todos = box.addButton(f"Todos ({len(self.refs)})", QtWidgets.QMessageBox.DestructiveRole)
-        box.addButton("Cancelar", QtWidgets.QMessageBox.RejectRole)
+        box.setWindowTitle("Import all")
+        box.setText(f"{len(self.refs)} test(s) in the list, {len(novos)} still without a unified dataset.")
+        box.setInformativeText("Each test uses the automatic alignment or, if already imported, its saved "
+                               "recipe (adjustments, cuts, description). The source files are not changed.")
+        b_novos = box.addButton(f"Only the ones not imported ({len(novos)})", QtWidgets.QMessageBox.AcceptRole)
+        b_todos = box.addButton(f"All ({len(self.refs)})", QtWidgets.QMessageBox.DestructiveRole)
+        box.addButton("Cancel", QtWidgets.QMessageBox.RejectRole)
         box.exec()
         if box.clickedButton() is b_novos:
             refs = novos
@@ -573,7 +573,7 @@ class MainWindow(QtWidgets.QMainWindow):
         def job(say):
             falhas = []
             for i, ref in enumerate(refs, 1):
-                say(f"[{i}/{len(refs)}] Importando {ref.name}")
+                say(f"[{i}/{len(refs)}] Importing {ref.name}")
                 try:
                     ingest.importar(ref, orion, say)
                 except Exception as ex:  # noqa: BLE001
@@ -591,9 +591,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self._on_imported(ref)
         if isinstance(falhas, Exception):
             falhas = [str(falhas)]
-        msg = f"{len(refs) - len(falhas)} de {len(refs)} ensaio(s) importados."
+        msg = f"{len(refs) - len(falhas)} of {len(refs)} test(s) imported."
         if falhas:
-            QtWidgets.QMessageBox.warning(self, "Importar todos", msg + "\n\nFalhas:\n" + "\n".join(falhas[:30]))
+            QtWidgets.QMessageBox.warning(self, "Import all", msg + "\n\nFalhas:\n" + "\n".join(falhas[:30]))
         self.status.showMessage(msg, 10000)
         self.importer.imp = None
         self._refresh_right()
@@ -604,7 +604,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _run(self, refs, show):
         if self._thread is not None:
-            self.status.showMessage("Aguarde: ainda carregando…")
+            self.status.showMessage("Please wait: still loading…")
             return
         self._show_on_done = refs[0].key if show else None
         self._thread = QtCore.QThread(self)
@@ -621,7 +621,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_thread_end(self):
         QtWidgets.QApplication.restoreOverrideCursor()
         self._thread = None
-        self.status.showMessage("Pronto.", 5000)
+        self.status.showMessage("Done.", 5000)
 
     def _row_of(self, key):
         for r in range(self.table.rowCount()):
@@ -638,7 +638,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.table.item(r, 0).setBackground(COR_LINHA["erro"])
                 self.table.item(r, 0).setToolTip(str(res))
             if self._show_on_done == ref.key:
-                self.summary.setHtml(f"<h2>{html.escape(ref.name)}</h2><p><b>Não foi possível ler o ensaio:</b> "
+                self.summary.setHtml(f"<h2>{html.escape(ref.name)}</h2><p><b>Could not read the test:</b> "
                                      f"{html.escape(str(res))}</p><pre>{html.escape(getattr(res, 'tb', ''))}</pre>")
                 self.tabs.setCurrentWidget(self.summary)
                 self.right.setCurrentWidget(self.val_page)
@@ -665,7 +665,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.main.currentWidget() is self.help:
             self._refresh_help()
         e = rep.ensaio
-        self.status.showMessage(f"{e.name}: {len(e.df)} amostras, lido em {e.load_seconds:.1f} s", 8000)
+        self.status.showMessage(f"{e.name}: {len(e.df)} samples, read in {e.load_seconds:.1f} s", 8000)
 
     def recompute_current(self):
         if self.current is None:
@@ -679,7 +679,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return self.cmb_perfil.currentData() if hasattr(self, "cmb_perfil") else None
 
     def _fill_profile_combo(self, keep=None):
-        keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", "Padrão")
+        keep = keep or self.cmb_perfil.currentData() or self.settings.value("perfil", profiles.DEFAULT)
         self.cmb_perfil.clear()
         self._ruins = []
         for p in profiles.list_profiles():
@@ -690,11 +690,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if hasattr(self, "lbl_perfil"):
             n = len(self._ruins)
             self.lbl_perfil.setText(
-                f"⚠ {n} arquivo(s) de perfil antigo(s) com erros na sua pasta de configuração. "
-                "<a href='#'>Ver e resolver…</a>" if n else "")
+                f"⚠ {n} old profile file(s) with errors in your settings folder. "
+                "<a href='#'>See and fix…</a>" if n else "")
         i = self.cmb_perfil.findData(keep)
         if i < 0:
-            i = self.cmb_perfil.findData("Padrão")
+            i = self.cmb_perfil.findData(profiles.DEFAULT)
         self.cmb_perfil.setCurrentIndex(max(0, i))
 
     def _profile_problems(self):
@@ -702,38 +702,38 @@ class MainWindow(QtWidgets.QMainWindow):
         if not ruins:
             return
         dlg = QtWidgets.QDialog(self)
-        dlg.setWindowTitle("Perfis com erros")
+        dlg.setWindowTitle("Profiles with errors")
         dlg.resize(760, 460)
         lay = QtWidgets.QVBoxLayout(dlg)
         txt = QtWidgets.QTextBrowser()
-        partes = ["<p>Estes arquivos de perfil estão na <b>sua pasta de configuração</b> e usam regras ou funções "
-                  "que não existem nesta versão do app (normalmente é uma cópia do Padrão salva por uma versão "
-                  "antiga). Por isso não aparecem na lista. O perfil <b>Padrão</b> do app continua funcionando.</p>"
-                  "<p>Se você não mudou nada de importante nele, <b>exclua</b> o arquivo. Se mudou, abra em "
-                  "Configuração › Perfis e corrija as regras listadas.</p>"]
+        partes = ["<p>These profile files are in <b>your settings folder</b> and use rules or functions "
+                  "that do not exist in this version of the app (usually a copy of the Default profile saved by an "
+                  "older version). That is why they are not in the list. The app's <b>Default</b> profile still works.</p>"
+                  "<p>If you did not change anything important in it, <b>delete</b> the file. If you did, open it in "
+                  "Settings › Profiles and fix the listed rules.</p>"]
         for p in ruins:
             partes.append(f"<h3>{html.escape(p.nome)}</h3><p><code>{html.escape(str(p.path))}</code></p><ul>"
                           + "".join(f"<li>{html.escape(e)}</li>" for e in p.erros[:40]) + "</ul>")
         txt.setHtml("".join(partes))
         lay.addWidget(txt)
         bb = QtWidgets.QDialogButtonBox()
-        b_del = bb.addButton("Excluir esse(s) arquivo(s)", QtWidgets.QDialogButtonBox.DestructiveRole)
-        b_open = bb.addButton("Abrir em Configuração › Perfis", QtWidgets.QDialogButtonBox.ActionRole)
-        bb.addButton("Fechar", QtWidgets.QDialogButtonBox.RejectRole)
+        b_del = bb.addButton("Delete these file(s)", QtWidgets.QDialogButtonBox.DestructiveRole)
+        b_open = bb.addButton("Open in Settings › Profiles", QtWidgets.QDialogButtonBox.ActionRole)
+        bb.addButton("Close", QtWidgets.QDialogButtonBox.RejectRole)
         lay.addWidget(bb)
         bb.rejected.connect(dlg.reject)
 
         def excluir():
             ok = QtWidgets.QMessageBox.question(
-                dlg, "Excluir", "Excluir " + ", ".join(str(p.path.name) for p in ruins) + "?\n"
-                "O perfil Padrão do app continua disponível.")
+                dlg, "Delete", "Delete " + ", ".join(str(p.path.name) for p in ruins) + "?\n"
+                "The app's Default profile is still available.")
             if ok != QtWidgets.QMessageBox.Yes:
                 return
             for p in ruins:
                 try:
                     profiles.delete(p)
                 except OSError as ex:
-                    QtWidgets.QMessageBox.warning(dlg, "Excluir", f"Não foi possível excluir {p.path}: {ex}")
+                    QtWidgets.QMessageBox.warning(dlg, "Delete", f"Could not delete {p.path}: {ex}")
             dlg.accept()
             self.config.reload_all()
             self._on_profiles_changed(None)
@@ -765,7 +765,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._show_on_done = cur
             self._on_done(old.ensaio.ref, rep)
         self._show_on_done = None
-        self.status.showMessage("Verificações refeitas com o perfil escolhido.", 6000)
+        self.status.showMessage("Checks rerun with the chosen profile.", 6000)
 
     def _on_profiles_changed(self, nome):
         self._fill_profile_combo()
@@ -811,13 +811,13 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def choose_config_dir(self):
         d = QtWidgets.QFileDialog.getExistingDirectory(
-            self, "Pasta de configuração (perfis e arquivos .yaml)", str(config.user_dir()))
+            self, "Settings folder (profiles and .yaml files)", str(config.user_dir()))
         if not d:
             return
         self.settings.setValue("pasta_config", d)
         config.set_user_dir(Path(d))
         self.reload_config()
-        self.status.showMessage(f"Pasta de configuração: {d}", 8000)
+        self.status.showMessage(f"Settings folder: {d}", 8000)
 
     def open_config_dir(self):
         d = config.user_dir(create=True)
@@ -844,7 +844,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._watch_config()
         for n in sorted(names):
             if n in config.FILES:
-                self.status.showMessage(f"{n}.yaml mudou: configuração recarregada", 6000)
+                self.status.showMessage(f"{n}.yaml changed: settings reloaded", 6000)
                 self._on_file_saved(n)
 
     def reload_config(self):
@@ -858,7 +858,7 @@ class MainWindow(QtWidgets.QMainWindow):
         al = rep.alerts
         self.alert_table.setRowCount(len(al))
         for r, a in enumerate(al):
-            vals = [a.nivel, a.categoria, a.titulo, a.detalhe,
+            vals = [checks.en_val("nivel", a.nivel), checks.en_val("categoria", a.categoria), a.titulo, a.detalhe,
                     "" if a.t_ini is None else f"{a.t_ini / 60:.1f}", "" if a.t_fim is None else f"{a.t_fim / 60:.1f}"]
             for c, v in enumerate(vals):
                 it = QtWidgets.QTableWidgetItem(v)
@@ -879,44 +879,44 @@ class MainWindow(QtWidgets.QMainWindow):
     def _summary_html(self, rep):
         e = rep.ensaio
         s = checks.summary(rep)
-        rows = "".join(f"<tr><td>{html.escape(str(k))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in s.items())
-        runs = "".join(f"<li>{r.codigo} {html.escape(r.nome)}: {'avaliada' if r.avaliada else '<i>não avaliada (' + html.escape(r.motivo or 'faltam sinais') + ')</i>'}"
-                       f"{f' — {len(r.alertas)} alerta(s)' if r.alertas else ''}</li>" for r in rep.runs)
+        rows = "".join(f"<tr><td>{html.escape(checks.EN_COLS.get(k, str(k)))}</td><td>{html.escape(str(v))}</td></tr>" for k, v in s.items())
+        runs = "".join(f"<li>{r.codigo} {html.escape(r.nome)}: {'evaluated' if r.avaliada else '<i>not evaluated (' + html.escape(r.motivo or 'missing signals') + ')</i>'}"
+                       f"{f' — {len(r.alertas)} alert(s)' if r.alertas else ''}</li>" for r in rep.runs)
         files = "".join(
             f"<tr><td><b>{html.escape(k)}</b></td><td>{html.escape(Path(v).name)}</td>"
-            f"<td>{html.escape(e.syncs[k].describe() if k in e.syncs else 'principal (referência de tempo)')}</td></tr>"
+            f"<td>{html.escape(e.syncs[k].describe() if k in e.syncs else 'main (time reference)')}</td></tr>"
             for k, v in e.fontes.items())
         cols = "".join(f"<tr><td>{html.escape(str(c.get('fonte', '')))}</td><td>{html.escape(str(c['coluna']))}</td>"
                        f"<td>{html.escape(str(c.get('sinal') or ''))}</td><td>{html.escape(str(c.get('origem', '')))}</td></tr>"
                        for c in e.columns)
         rec = e.receita or {}
         if e.dataset_unificado is not None:
-            origem = (f"Dataset unificado <code>{html.escape(e.dataset_unificado.name)}</code> "
+            origem = (f"Unified dataset <code>{html.escape(e.dataset_unificado.name)}</code> "
                       f"({html.escape(ingest.resumo_receita(rec))})")
         else:
-            origem = "<span style='color:#a65f00'>Ensaio não importado: lido direto dos arquivos das fontes</span>"
+            origem = "<span style='color:#a65f00'>Test not imported: read directly from the source files</span>"
         desc = ""
         if rec.get("descricao"):
-            desc += f"<p><b>Descrição:</b> {html.escape(str(rec['descricao']))}</p>"
+            desc += f"<p><b>Description:</b> {html.escape(str(rec['descricao']))}</p>"
         if rec.get("observacoes"):
-            desc += ("<p><b>Observações:</b><br>" + html.escape(str(rec["observacoes"])).replace("\n", "<br>")
+            desc += ("<p><b>Notes:</b><br>" + html.escape(str(rec["observacoes"])).replace("\n", "<br>")
                      + "</p>")
         return f"""<h2>{html.escape(e.name)}</h2>
         <p>{origem}</p>{desc}
-        <p>Perfil de verificação: <b>{html.escape(rep.perfil)}</b></p>
-        <h3>Características</h3><table border=1 cellspacing=0 cellpadding=3>{rows}</table>
-        <h3>Fontes de dados</h3><table border=1 cellspacing=0 cellpadding=3>
-        <tr><th>Fonte</th><th>Arquivo</th><th>Alinhamento</th></tr>{files}</table>
-        <h3>Regras</h3><ul>{runs}</ul>
-        <h3>Colunas e sinais</h3><table border=1 cellspacing=0 cellpadding=3>
-        <tr><th>Fonte</th><th>Coluna</th><th>Sinal</th><th>Como</th></tr>{cols}</table>"""
+        <p>Check profile: <b>{html.escape(rep.perfil)}</b></p>
+        <h3>Characteristics</h3><table border=1 cellspacing=0 cellpadding=3>{rows}</table>
+        <h3>Data sources</h3><table border=1 cellspacing=0 cellpadding=3>
+        <tr><th>Source</th><th>File</th><th>Alignment</th></tr>{files}</table>
+        <h3>Rules</h3><ul>{runs}</ul>
+        <h3>Columns and signals</h3><table border=1 cellspacing=0 cellpadding=3>
+        <tr><th>Source</th><th>Column</th><th>Signal</th><th>How</th></tr>{cols}</table>"""
 
     # --- exportação
     def export_html(self):
         if self.current is None:
             return
         name = self.current.ensaio.name
-        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar relatório", str(Path.home() / f"{name}.html"),
+        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save report", str(Path.home() / f"{name}.html"),
                                                      "HTML (*.html)")
         if f:
             report.save_html(self.current, Path(f))
@@ -925,24 +925,24 @@ class MainWindow(QtWidgets.QMainWindow):
     def export_excel(self):
         reps = [r for r in self.reports.values() if not isinstance(r, Exception)]
         if not reps:
-            QtWidgets.QMessageBox.information(self, "Resumo", "Abra ou verifique ensaios primeiro (botão 'Verificar todos').")
+            QtWidgets.QMessageBox.information(self, "Summary", "Open or check tests first ('Check all' button).")
             return
-        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar resumo", str(Path.home() / "resumo_ensaios.xlsx"),
+        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save summary", str(Path.home() / "test_summary.xlsx"),
                                                      "Excel (*.xlsx)")
         if not f:
             return
         rs = pd.DataFrame([checks.summary(r) for r in reps])
         al = pd.DataFrame([{"ensaio": r.ensaio.name, **a.as_dict()} for r in reps for a in r.alerts])
         with pd.ExcelWriter(f) as xw:
-            rs.to_excel(xw, sheet_name="resumo", index=False)
-            al.to_excel(xw, sheet_name="alertas", index=False)
-        self.status.showMessage(f"Resumo salvo em {f}", 8000)
+            checks.em_ingles(rs).to_excel(xw, sheet_name="summary", index=False)
+            checks.em_ingles(al).to_excel(xw, sheet_name="alerts", index=False)
+        self.status.showMessage(f"Summary saved to {f}", 8000)
 
     def closeEvent(self, ev):
         if self.config.dirty:
             r = QtWidgets.QMessageBox.question(
-                self, "Perfil não salvo",
-                f"O perfil '{self.config.session.prof.nome}' tem mudanças não salvas. Sair assim mesmo?")
+                self, "Profile not saved",
+                f"Profile '{self.config.session.prof.nome}' has unsaved changes. Quit anyway?")
             if r != QtWidgets.QMessageBox.Yes:
                 ev.ignore()
                 return
@@ -955,7 +955,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
 def run_app(argv=None) -> int:
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(argv or sys.argv)
-    app.setApplicationName("Painel de ensaios")
+    app.setApplicationName("Test dashboard")
     config.load("signals")
     w = MainWindow()
     w.show()

@@ -27,7 +27,7 @@ def test_heater_without_response_is_flagged(tmp_tests):
 def test_dead_cell_reported(tmp_tests):
     rep = _rep(tmp_tests, "p101")
     q02 = [a for a in rep.alerts if a.codigo == "Q02"]
-    assert q02 and "Célula 17" in q02[0].titulo
+    assert q02 and "Cell 17" in q02[0].titulo
 
 
 def test_swapped_cold_plate_sensors(tmp_tests):
@@ -54,7 +54,7 @@ def test_report_html(tmp_tests, tmp_path):
     rep = _rep(tmp_tests, "p102")
     out = report.save_html(rep, tmp_path / "r.html")
     txt = out.read_text(encoding="utf-8")
-    assert "Aquecedor ligado" in txt and "plotly" in txt.lower()
+    assert "Heater on" in txt and "plotly" in txt.lower()
 
 
 def _battery_test(tmp_path, name, flow, tin):

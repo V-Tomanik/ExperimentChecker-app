@@ -1,91 +1,92 @@
-# Painel de ensaios térmicos
+# Thermal test dashboard
 
-App desktop para conferir os ensaios do rig bateria / emulador (CMT-UPV): lê os
-arquivos do LabVIEW, do logger Keysight, do BMS Orion, da fonte Cinergia e as
-tabelas `.mat`, junta as fontes de dados num **dataset unificado** por ensaio
-(importação) e depois verifica esse dataset e aponta trechos suspeitos
-(validação).
+Desktop app to check the tests of the battery / emulator rig (CMT-UPV). It reads
+the files from LabVIEW, the Keysight logger, the Orion BMS, the Cinergia power
+supply and `.mat` tables, merges the data sources into one **unified dataset**
+per test (import), then checks that dataset and points out suspicious stretches
+(validation).
 
-Os arquivos dos ensaios **nunca são alterados**. A importação só **cria**, na
-pasta de cada ensaio, os arquivos `<ensaio>_unifiedDataset.csv/.mat/.yaml`.
+The test files are **never changed**. Import only **creates** the files
+`<test>_unifiedDataset.csv/.mat/.yaml` in each test folder.
 
-## Baixar e abrir
+## Download and open
 
-Os executáveis são gerados automaticamente pelo GitHub a cada versão
-(aba **Actions** → execução mais recente → *Artifacts*, ou aba **Releases**
-para versões marcadas com `v*`).
+GitHub builds the executables automatically for every version
+(**Actions** tab → latest run → *Artifacts*, or the **Releases** tab for
+versions tagged `v*`).
 
-- **Windows**: descompacte `PainelEnsaios-windows.zip` e abra
-  `PainelEnsaios/PainelEnsaios.exe`. Na primeira vez o SmartScreen pode avisar
-  ("Mais informações" → "Executar assim mesmo").
-- **macOS (Apple Silicon)**: descompacte `PainelEnsaios-macos-arm64.zip` e,
-  na primeira vez, clique com o botão direito em `PainelEnsaios.app` → *Abrir*
-  (o app não é assinado).
+- **Windows**: unzip `PainelEnsaios-windows.zip` and open
+  `PainelEnsaios/PainelEnsaios.exe`. The first time, SmartScreen may warn
+  ("More info" → "Run anyway").
+- **macOS (Apple Silicon)**: unzip `PainelEnsaios-macos-arm64.zip` and, the
+  first time, right-click `PainelEnsaios.app` → *Open* (the app is not signed).
 
-Não é preciso ter Python instalado.
+Python is not needed.
 
-## Como usar
+## How to use
 
-1. **Abrir pasta…**: escolha a pasta (`Pump Tests`, `DETEBAT Tests`,
-   `HIL_v2` ou a pasta-mãe), marque se **cada pasta com arquivos de dados é um
-   ensaio** (junta os arquivos dela) ou deixe desmarcado para cada arquivo ser
-   um ensaio, e escolha o **perfil de verificação**.
-2. Clique num ensaio. Ele é lido em segundo plano (arquivos que estão só na
-   nuvem do OneDrive são baixados nessa hora).
-3. O app tem três áreas (abas no alto):
-   - **🧪 Ensaios**: lista de ensaios à esquerda; à direita **📥 Importação**
-     (alinhamento das fontes, cortes, passo, descrição, observações e
-     **Gerar dataset unificado**) e **✅ Validação**, com as abas **Gráficos** (definidos
-     em `graficos.yaml`; faixas vermelhas/laranja marcam trechos com
-     erro/aviso), **Alertas** (duplo clique leva o gráfico ao trecho),
-     **Resumo** (características, fontes de dados e como cada uma foi
-     alinhada, regras avaliadas e por que algumas não foram, colunas e sinais)
-     e **Explorar sinais**.
-   - **⚙ Configuração**: tudo o que o app lê e verifica, sempre gravado em
-     arquivos YAML, na ordem em que é usado: **1. Leitura de arquivos**
-     (`leitura.yaml`), **2. Sinais** (`signals.yaml`), **3. Perfis**
-     (parâmetros e variáveis), **4. Verificações** (criar, editar e testar
-     regras pelo formulário ou no YAML) e **5. Gráficos** (`graficos.yaml`).
-     Cada aba tem uma caixa **Como funciona**.
-   - **❓ Ajuda**: guia de uso, como o app funciona, tipos de regra e todas as
-     funções das expressões, formatos lidos e onde ficam os arquivos.
-4. **Verificar todos** roda as regras em todos os ensaios da pasta e pinta a
-   lista (vermelho = erro, laranja = aviso, verde = ok).
-5. **Relatório HTML** salva um relatório interativo do ensaio aberto, que abre
-   em qualquer navegador. **Resumo Excel** salva uma tabela com as
-   características e os alertas de todos os ensaios verificados.
+1. **Open folder…**: choose the folder (`Pump Tests`, `DETEBAT Tests`,
+   `HIL_v2` or the parent folder), tick whether **each folder with data files is
+   one test** (joins its files) or leave it unticked so each file is one test,
+   and choose the **check profile**.
+2. Click a test. It is read in the background (OneDrive cloud-only files are
+   downloaded at that moment).
+3. The app has three areas (tabs at the top):
+   - **🧪 Tests**: list of tests on the left; on the right **📥 Import**
+     (main source, alignment of the sources, cuts, step, description, notes and
+     **Build unified dataset**) and **✅ Validation**, with the tabs **Plots**
+     (defined in `graficos.yaml`; red/orange bands mark stretches with
+     errors/warnings), **Alerts** (double-click moves the plot to the stretch),
+     **Summary** (characteristics, data sources and how each was aligned,
+     evaluated rules and why some were not, columns and signals) and
+     **Explore signals**.
+   - **⚙ Settings**: everything the app reads and checks, always stored in
+     YAML files, in the order it is used: **1. File reading** (`leitura.yaml`),
+     **2. Signals** (`signals.yaml`), **3. Profiles** (parameters and
+     variables), **4. Checks** (create, edit and test rules in the form or in
+     the YAML) and **5. Plots** (`graficos.yaml`). Each tab has a
+     **How it works** box.
+   - **❓ Help**: user guide, how the app works, rule types and every
+     expression function, file formats and where the files live.
+4. **Check all** runs the rules on every test in the folder and colours the
+   list (red = error, orange = warning, green = ok).
+5. **HTML report** saves an interactive report of the open test that opens in
+   any browser. **Excel summary** saves a table with the characteristics and
+   alerts of every checked test.
 
-Linha de comando (útil para processar muitos ensaios):
+Command line (useful to process many tests):
 
 ```
-PainelEnsaios importar "<pasta>" [--filtro a03] [--sem-orion] [--arquivos] [--refazer]
-PainelEnsaios relatorio "<pasta>" -o relatorios [--filtro a03] [--sem-orion] [--arquivos]
-              [--perfil "Nome do perfil" | --perfil meu_perfil.yaml] [--config <pasta>]
+PainelEnsaios importar "<folder>" [--filtro a03] [--sem-orion] [--arquivos] [--refazer] [--principal logger]
+PainelEnsaios relatorio "<folder>" -o reports [--filtro a03] [--sem-orion] [--arquivos]
+              [--perfil "Profile name" | --perfil my_profile.yaml] [--config <folder>]
 ```
 
-## Importação: dataset unificado
+## Import: unified dataset
 
-Equivale ao `DataProcess.m`: cada fonte é lida, alinhada com a principal
-(automático pela variação de `V_mod` + ajuste manual em segundos), cortada,
-reamostrada num passo fixo (padrão 1 s, linear) e unida. Na pasta do ensaio:
+Equivalent to `DataProcess.m`: each source is read, aligned with the main source
+(automatically by the variation of `V_mod` + manual adjustment in seconds),
+cut, resampled at a fixed step (default 1 s, linear) and merged. In the test
+folder:
 
-| Arquivo | Conteúdo |
+| File | Content |
 |---|---|
-| `<ensaio>_unifiedDataset.csv` | `Time` (absoluto), `t_s` (0 no corte) e todas as colunas de todas as fontes com os **nomes originais** (repetida em duas fontes: `<coluna>_<fonte>`). É o que a validação lê. |
-| `<ensaio>_unifiedDataset.mat` | Mesmos dados para o MATLAB: `S = load(f); T = struct2table(S.unifiedDataset); TT = table2timetable(T,'RowTimes',datetime(S.inicio)+seconds(T.t_s));` (nomes como o `readtable` faz, ex. `PackAmperage_Current_`). |
-| `<ensaio>_unifiedDataset.yaml` | Receita: descrição, observações, passo, corte, deslocamento automático e manual de cada fonte, alertas de alinhamento e de onde veio cada coluna. Reimportar reaproveita. |
+| `<test>_unifiedDataset.csv` | `Time` (absolute), `t_s` (0 at the cut) and every column of every source with its **original name** (repeated in two sources: `<column>_<source>`). This is what validation reads. |
+| `<test>_unifiedDataset.mat` | Same data for MATLAB: `S = load(f); T = struct2table(S.unifiedDataset); TT = table2timetable(T,'RowTimes',datetime(S.inicio)+seconds(T.t_s));` (names as `readtable` makes them, e.g. `PackAmperage_Current_`). |
+| `<test>_unifiedDataset.yaml` | Recipe: description, notes, step, cut, automatic and manual offset of each source, alignment warnings and where each column came from. Reimporting reuses it. |
 
-A **fonte principal** (referência de tempo) é escolhida na Importação; o
-padrão é a da receita ou, sem receita, a marcada com `principal: true` em
-`leitura.yaml`. Trocar a principal recalcula o alinhamento e zera cortes e
-ajustes manuais. Na linha de comando: `importar PASTA --principal logger`.
+The **main source** (time reference) is chosen in Import; the default is the
+one in the recipe or, without a recipe, the one marked `principal: true` in
+`leitura.yaml`. Changing the main source recomputes the alignment and resets
+the cuts and manual adjustments. On the command line: `importar FOLDER --principal logger`.
 
-Sem dataset unificado a validação lê e sincroniza os arquivos na hora (nota L01).
+Without a unified dataset, validation reads and synchronizes the files on the
+fly (note L01).
 
-## Fontes de dados e sinais
+## Data sources and signals
 
-Cada arquivo de um ensaio é ligado a uma **fonte de dados** (LabVIEW, logger
-Keysight, Orion, fonte Cinergia…) pelo nome, em `leitura.yaml`:
+Each file of a test is matched to a **data source** (LabVIEW, Keysight logger,
+Orion, Cinergia supply…) by its name, in `leitura.yaml`:
 
 ```yaml
 fontes_de_dados:
@@ -95,127 +96,129 @@ fontes_de_dados:
   source:  {arquivo: 'source', leitor: cinergia, janela_s: 3600}
 ```
 
-`arquivo` é uma expressão regular sobre o nome; `leitor` diz o formato (sem ele
-o app reconhece pelo conteúdo). Se o mesmo arquivo existe em `.csv` e `.mat`,
-vale o `.csv`. Cada fonte é lida como uma tabela no tempo e as colunas viram
-**sinais** pelos `aliases` de `signals.yaml`, que são uma ordem de preferência
-(o primeiro alias com dados ganha). Coluna sem alias fica com o nome original e
-gera o aviso L04.
+`arquivo` is a regular expression on the name; `leitor` gives the format
+(without it the app detects it from the content). If the same file exists as
+`.csv` and `.mat`, the `.csv` is used. Each source is read as a time table and
+its columns become **signals** through the `aliases` in `signals.yaml`, which
+are an order of preference (the first alias with data wins). A column without
+an alias keeps its original name and raises warning L04.
 
-As fontes são sincronizadas com a **principal** pela variação de um sinal que
-as duas têm (`sincronizar.sinais`, padrão `V_mod`, a tensão da bateria), numa
-janela de ±`janela_s` em torno do que os relógios dizem, e unidas no eixo de
-tempo da principal. O ensaio tem bateria quando existem colunas de células.
+The sources are synchronized with the **main source** by the variation of a
+signal both have (`sincronizar.sinais`, default `V_mod`, the battery voltage),
+within ±`janela_s` of what the clocks say, and merged on the main source's time
+axis. A test has a battery when it has cell columns.
 
-## Perfis de verificação
+## Check profiles
 
-Um **perfil** (arquivo `.yaml`) diz quais regras rodam, com que limites e
-nível. É escolhido à mão ao abrir a pasta (ou na barra da área Ensaios) e vale
-para todos os ensaios da lista. O perfil *Padrão* vem com o app; para mudá-lo
-use **Duplicar** (ou salve: o app grava uma cópia com o mesmo nome na pasta de
-configuração; **Excluir** a cópia volta ao original).
+A **profile** (`.yaml` file) says which rules run, with which limits and
+level. It is chosen by hand when opening the folder (or at the top of the
+Validation tab) and applies to every test in the list. The *Default* profile
+ships with the app; to change it use **Duplicate** (or save: the app writes a
+copy with the same name to the settings folder; **Delete** the copy to go back
+to the original).
 
-**Nenhuma regra está escrita no programa.** O código só sabe executar tipos
-genéricos de regra; todas as regras concretas (códigos, títulos, limites,
-mensagens) estão no perfil. Um perfil tem `parametros` (limites com nome),
-`variaveis` (expressões com nome) e `regras`:
+**No rule is written in the program.** The code only knows how to run generic
+rule types; every concrete rule (codes, titles, limits, messages) lives in the
+profile. A profile has `parametros` (named limits), `variaveis` (named
+expressions) and `regras` (rules):
 
-| Tipo | O que faz |
+| Type | What it does |
 |---|---|
-| `faixa` | sinal/expressão deve ficar entre mín e máx |
-| `condicao` | quando A vale, B deve valer (por trechos) |
-| `trechos` | cada trecho em que A vale é julgado por inteiro (ex. aquecedor ligado → saída sobe) |
-| `ensaio` | uma condição sobre o ensaio inteiro (médias, máximos, subidas) |
-| `causa_efeito` | se A ocorre, o sinal B deve subir/descer dentro de um tempo |
-| `sinais_obrigatorios` | sinais que devem existir |
-| `notas_leitura` | avisos do leitor, do alinhamento, colunas sem sinal e erros do Orion |
+| `faixa` | a signal/expression must stay between min and max |
+| `condicao` | when A holds, B must hold (per stretch) |
+| `trechos` | each stretch where A holds is judged as a whole (e.g. heater on → outlet rises) |
+| `ensaio` | a condition on the whole test (means, maximums, rises) |
+| `causa_efeito` | if A happens, signal B must rise/fall within a time |
+| `sinais_obrigatorios` | signals that must exist |
+| `notas_leitura` | reader warnings, alignment, columns without a signal and Orion errors |
 
-Campos comuns: `se` (só roda se a condição vale), `para_cada` (repete a
-regra para cada sinal que casa com um padrão, ex. `T_*`; o sinal vira `x`),
-`mensagem` com `{expressão:formato}`. A lista completa de
-funções e variáveis está na aba Ajuda e em Configuração › Perfis.
+Common fields: `se` (only runs if the condition holds), `para_cada` (repeats
+the rule for each signal matching a pattern, e.g. `T_*`; the signal becomes
+`x`), `mensagem` with `{expression:format}`. The full list of functions and
+variables is in Help and in Settings › Profiles.
 
-As expressões se escrevem como em Python: `and`, `or`, `not`, `True`/`False`,
-`+ - * / ** %` e comparações (ex. `not (fluido_parado and medidor_sem_leitura)`).
-Também valem `!`, `&&`, `||` e, por compatibilidade com perfis antigos,
-`e` / `ou` / `não`. Na aba Perfis, a coluna **Usado em** mostra que regras e
-variáveis usam cada parâmetro e variável ("não usado" = pode sair).
+Expressions are written as in Python: `and`, `or`, `not`, `True`/`False`,
+`+ - * / ** %` and comparisons (e.g. `not (fluido_parado and medidor_sem_leitura)`).
+`!`, `&&`, `||` also work. Old profiles written with `e` / `ou` / `não` still
+load and are converted to `and` / `or` / `not` when opened. In the Profiles tab,
+each table has a filter and a **Used in** column showing which rules and
+variables use each parameter and variable ("not used" = can be removed).
 
-## Pasta de configuração
+## Settings folder
 
-**Configuração → Pasta de configuração…** escolhe onde o app grava perfis
-(`perfis/*.yaml`) e os arquivos editados. Uma pasta no OneDrive deixa a mesma
-configuração nos dois computadores. Padrão: `~/.painel_ensaios/`.
+**Settings → Settings folder…** chooses where the app stores profiles
+(`perfis/*.yaml`) and the edited files. A folder on OneDrive keeps the same
+settings on both computers. Default: `~/.painel_ensaios/`.
 
-## Configuração (sem mexer no código)
+## Settings (without touching the code)
 
-Os arquivos ficam em `src/painel_ensaios/config/`. Para mudar algo sem
-recompilar, copie o arquivo para uma pasta `painel_config/` ao lado do
-executável, para `~/.painel_ensaios/` ou para a pasta de configuração escolhida
-no app, e edite só as chaves que quiser: elas sobrepõem as originais. Todos podem ser
-editados no app (área Configuração).
+The files live in `src/painel_ensaios/config/`. To change something without
+rebuilding, copy the file to a `painel_config/` folder next to the executable,
+to `~/.painel_ensaios/` or to the settings folder chosen in the app, and edit
+only the keys you want: they override the originals. All of them can be edited
+in the app (Settings area).
 
-| Arquivo | O que controla |
+| File | What it controls |
 |---|---|
-| `leitura.yaml` | Fontes de dados (arquivo → fonte, leitor, principal), extensões preferidas, sincronização e fuso horário. |
-| `signals.yaml` | Esquema único de sinais e os **aliases** em ordem de preferência. Coluna nova ou renomeada → acrescente um alias. |
-| `graficos.yaml` | Painéis da aba Gráficos e do relatório HTML. |
-| `perfis/*.yaml` | Perfis: parâmetros, variáveis e todas as regras. |
+| `leitura.yaml` | Data sources (file → source, reader, main), preferred extensions, synchronization and time zone. |
+| `signals.yaml` | The single signal scheme and the **aliases** in order of preference. New or renamed column → add an alias. |
+| `graficos.yaml` | Panels of the Plots tab and of the HTML report. |
+| `perfis/*.yaml` | Profiles: parameters, variables and all the rules. |
 
-## O que o perfil Padrão verifica
+## What the Default profile checks
 
-| Código | Regra |
+| Code | Rule |
 |---|---|
-| L01–L03 | Notas de leitura, alinhamento incerto entre fontes de dados, erros do Orion (CSV de DTC). |
-| L04 | Colunas sem sinal definido (ficam com o nome original). |
-| Q01 | Sinais esperados ausentes (com e sem bateria). |
-| Q02 | Valores sentinela 9,9e37 (sensor aberto). |
-| Q03 | Coluna sempre zero (ex. vazão não registrada). |
-| Q04/Q05 | Tempo não crescente; buracos na aquisição. |
-| Q06 | Valores fora da faixa física. |
-| Q07 | Saltos bruscos de temperatura. |
-| Q08 | Sensor travado (ou coluna que guarda um setpoint). |
-| Q10 | Medidor de vazão sem leitura (constante; −5 L/min = 0 V no medidor). |
-| F01 | Duty ligado (≥ `aquecedor_duty_teste_pct`), mas a saída do aquecedor não sobe `aquecedor_subida_min_K` acima do retorno. |
-| F03 | ΔT no aquecedor com duty 0 (offset ou sensor errado). |
-| F04 | Bomba ligada sem vazão. |
-| F05 | Válvula do chiller aberta sem resfriamento. |
-| F06 | Offset entre sensores do laço em repouso isotérmico. |
-| F07/F08 | Sensor de célula fora do padrão; dispersão grande entre células. |
-| F09 | ΔT da cold plate com sinal incoerente com a temperatura da bateria (sensores trocados?). |
-| F10 | Orion com erro ativo durante o ensaio. |
-| F11 | Circulação real vs. medidor de vazão: erro se há sinais de circulação com o medidor sem leitura (F11); aviso se o fluido parece parado (F11b); info se não há efeito claro (F11c). |
+| L01–L03 | Reading notes, uncertain alignment between data sources, Orion errors (DTC CSV). |
+| L04 | Columns without a defined signal (they keep their original name). |
+| Q01 | Expected signals missing (with and without battery). |
+| Q02 | Sentinel values 9.9e37 (open sensor). |
+| Q03 | Column always zero (e.g. flow not recorded). |
+| Q04/Q05 | Time not increasing; gaps in the acquisition. |
+| Q06 | Values outside the physical range. |
+| Q07 | Sudden temperature jumps. |
+| Q08 | Stuck sensor (or a column that holds a setpoint). |
+| Q10 | Flow meter not reading (constant; −5 L/min = 0 V at the meter). |
+| F01 | Duty on (≥ `aquecedor_duty_teste_pct`), but the heater outlet does not rise `aquecedor_subida_min_K` above the return. |
+| F03 | ΔT across the heater with duty 0 (offset or wrong sensor). |
+| F04 | Pump on without flow. |
+| F05 | Chiller valve open without cooling. |
+| F06 | Offset between loop sensors at isothermal rest. |
+| F07/F08 | Cell sensor off the pattern; large spread between cells. |
+| F09 | Cold plate ΔT with a sign inconsistent with the battery temperature (swapped sensors?). |
+| F10 | Orion with an active error during the test. |
+| F11 | Real circulation vs. flow meter: error if there are signs of circulation while the meter reads nothing (F11); warning if the fluid looks stagnant (F11b); info if there is no clear effect (F11c). |
 
-## Alinhamento temporal
+## Time alignment
 
-O LabVIEW grava só um contador relativo. Sem outra fonte com relógio, o início
-é estimado pela data de modificação do arquivo (fim da gravação) menos a
-duração. Com outras fontes, cada uma é alinhada à principal pela correlação das
-variações de `V_mod` (ou `flow_lpm`) e, se a principal não tem relógio, ela herda
-o relógio de uma fonte bem correlacionada. A fonte Cinergia só tem a hora do dia
-(herda a data); no a032 o relógio dela está ~54 min adiantado em relação ao
-LabVIEW, por isso a janela dela é de ±1 h.
+LabVIEW only stores a relative counter. Without another source with a clock,
+the start is estimated from the file's modification time (end of recording)
+minus the duration. With other sources, each one is aligned to the main source
+by correlating the changes of `V_mod` (or `flow_lpm`) and, if the main source
+has no clock, it inherits the clock of a well-correlated source. The Cinergia
+supply only has the time of day (it inherits the date); in a032 its clock is
+~54 min ahead of LabVIEW, so its window is ±1 h.
 
-## Pontos a confirmar
+## Open points
 
-- Qual sensor mede a entrada do aquecedor no laço antigo (hoje `T_RETORNO`).
-- O que são `T1`–`T4` nos arquivos antigos sem cabeçalho (a002, a015, p001–p004).
-- Lado (coolant ou chiller) de `T_SAL_ENFRIA`/`T_ENTR_ENFRIA` e `TEntradaEuroK`/`TSalidaEurok`.
+- Which sensor measures the heater inlet in the old loop (currently `T_RETORNO`).
+- What `T1`–`T4` are in the old files without a header (a002, a015, p001–p004).
+- Side (coolant or chiller) of `T_SAL_ENFRIA`/`T_ENTR_ENFRIA` and `TEntradaEuroK`/`TSalidaEurok`.
 
-## Desenvolvimento
+## Development
 
 ```
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                 # testes com arquivos sintéticos nos formatos reais
-python -m painel_ensaios                     # abre o app
-pyinstaller packaging/painel.spec --noconfirm   # executável local em dist/
+pytest                 # tests with synthetic files in the real formats
+python -m painel_ensaios                     # opens the app
+pyinstaller packaging/painel.spec --noconfirm   # local executable in dist/
 ```
 
-Para publicar uma versão: `git tag v0.5.0 && git push --tags`. O GitHub gera
-os executáveis e anexa à release.
+To publish a version: `git tag v0.6.0 && git push --tags`. GitHub builds the
+executables and attaches them to the release.
 
-Estrutura: `io/readers.py` (formatos), `schema.py` (aliases), `model.py`
-(descoberta, carregamento, junção de arquivos), `sync.py` (alinhamento),
-`ingest.py` (importação), `expr.py` (expressões), `rules.py` (tipos de regra), `checks.py` (regras), `panels.py` (gráficos),
-`report.py` (HTML), `gui/app.py` (app).
+Layout: `io/readers.py` (formats), `schema.py` (aliases), `model.py`
+(discovery, loading, merging files), `sync.py` (alignment), `ingest.py`
+(import), `expr.py` (expressions), `rules.py` (rule types), `checks.py`
+(rules), `panels.py` (plots), `report.py` (HTML), `gui/app.py` (app).

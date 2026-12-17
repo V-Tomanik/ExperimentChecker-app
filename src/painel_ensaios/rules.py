@@ -19,146 +19,146 @@ CATEGORIAS = ("qualidade", "fisica", "leitura", "usuario")
 # tipos de campo: texto, expr (série ou número), escalar (expressão que dá um número),
 # num (número ou expressão), lista, escolha (tupla), bool
 COMUNS = [
-    ("id", "Código", "texto", True, "curto e único, ex. F01",
-     "Identifica a regra nos alertas, no Excel e nos relatórios. Use letras e números (ex. Q06a, U01)."),
-    ("nome", "Título do alerta", "texto", True, "texto do alerta; aceita {sinal}, {rotulo} e {expressão}",
-     "Aparece como título de cada alerta. {rotulo} = nome legível do sinal atual (regras 'para cada'), "
-     "{sinal} = nome curto; {expressão:.1f} mostra um valor calculado, ex. {media(duty_pct):.0f}."),
-    ("nivel", "Nível", NIVEIS, True, "erro, aviso ou info",
-     "erro: o dado provavelmente está errado. aviso: vale olhar. info: só uma observação."),
-    ("categoria", "Categoria", CATEGORIAS, False, "agrupa os alertas",
-     "qualidade (aquisição e sensores), fisica (coerência física), leitura (arquivos), "
-     "usuario (outras)."),
-    ("mensagem", "Explicação", "texto", False, "detalhe do alerta; aceita {expressão}",
-     "Texto mostrado abaixo do título: o que conferir. Pode incluir valores calculados no trecho do alerta, "
-     "ex. 'ΔT medido {media(T_heater_out - T_return):.2f} K'."),
-    ("se", "Só se (condição do ensaio)", "escalar", False, "ex. com_bateria and n_celulas >= 5",
-     "Condição avaliada uma vez para o ensaio inteiro. Se for falsa, a regra fica 'não avaliada'. "
-     "Use para pular ensaios sem bateria, sem células etc."),
-    ("para_cada", "Para cada sinal", "lista", False, "ex. T_*  (vazio = uma vez só)",
-     "Repete a regra para cada sinal cujo nome casa com um dos padrões (* = qualquer texto). "
-     "Dentro das expressões, x é o sinal da vez."),
-    ("exceto", "Exceto sinais", "lista", False, "ex. T_amb, T_cell_*",
-     "Padrões de sinais que ficam de fora do 'para cada'."),
+    ("id", "Code", "texto", True, "short and unique, e.g. F01",
+     "Identifies the rule in alerts, Excel and reports. Use letters and numbers (e.g. Q06a, U01)."),
+    ("nome", "Alert title", "texto", True, "alert text; accepts {sinal}, {rotulo} and {expression}",
+     "Shown as the title of each alert. {rotulo} = readable name of the current signal ('for each' rules), "
+     "{sinal} = short name; {expression:.1f} shows a computed value, e.g. {media(duty_pct):.0f}."),
+    ("nivel", "Level", NIVEIS, True, "erro (error), aviso (warning) or info",
+     "erro: the data is probably wrong. aviso: worth a look. info: just a note."),
+    ("categoria", "Category", CATEGORIAS, False, "groups the alerts",
+     "qualidade (acquisition and sensors), fisica (physical consistency), leitura (files), "
+     "usuario (other)."),
+    ("mensagem", "Explanation", "texto", False, "alert detail; accepts {expression}",
+     "Text shown below the title: what to check. It can include values computed on the alert's stretch, "
+     "e.g. 'measured ΔT {media(T_heater_out - T_return):.2f} K'."),
+    ("se", "Only if (test condition)", "escalar", False, "e.g. com_bateria and n_celulas >= 5",
+     "Condition evaluated once for the whole test. If false, the rule is 'not evaluated'. "
+     "Use it to skip tests without a battery, without cells etc."),
+    ("para_cada", "For each signal", "lista", False, "e.g. T_*  (empty = once only)",
+     "Repeats the rule for each signal whose name matches one of the patterns (* = any text). "
+     "Inside the expressions, x is the current signal."),
+    ("exceto", "Except signals", "lista", False, "e.g. T_amb, T_cell_*",
+     "Signal patterns left out of 'for each'."),
 ]
 
 TIPOS = {
     "faixa": {
-        "titulo": "Faixa de valores",
-        "curto": "faixa",
-        "descricao": "Um sinal ou expressão deve ficar entre um mínimo e um máximo. Gera alerta nos trechos fora "
-                     "da faixa (ex. temperatura acima de 95 °C, vazão negativa, saltos rápidos demais).",
+        "titulo": "Value range",
+        "curto": "range",
+        "descricao": "A signal or expression must stay between a minimum and a maximum. Raises an alert on the stretches "
+                     "outside the range (e.g. temperature above 95 °C, negative flow, jumps that are too fast).",
         "campos": [
-            ("valor", "Sinal ou expressão", "expr", True, "ex. T_heater_out  ou  abs(derivada(x))",
-             "O que é comparado com a faixa, a cada amostra."),
-            ("min", "Mínimo", "num", False, "vazio = sem limite inferior",
-             "Número, parâmetro do perfil ou expressão que dê um número."),
-            ("max", "Máximo", "num", False, "vazio = sem limite superior",
-             "Número, parâmetro do perfil ou expressão que dê um número."),
-            ("quando", "Só quando", "expr", False, "ex. flow_lpm > vazao_min_lpm",
-             "Só verifica nas amostras em que esta condição vale."),
-            ("duracao_s", "Fora por pelo menos (s)", "num", False, "0 = basta uma amostra",
-             "Ignora saídas da faixa mais curtas que isto."),
-            ("juntar_s", "Juntar trechos a menos de (s)", "num", False, "0 = não junta",
-             "Trechos separados por menos que isto viram um só."),
-            ("um_alerta", "Um alerta só", "bool", False, "resume todos os trechos num alerta",
-             "Marcado: um único alerta com a lista de trechos. Desmarcado: um alerta por trecho (até 5)."),
+            ("valor", "Signal or expression", "expr", True, "e.g. T_heater_out  or  abs(derivada(x))",
+             "What is compared with the range, at each sample."),
+            ("min", "Minimum", "num", False, "empty = no lower limit",
+             "Number, profile parameter or an expression that gives a number."),
+            ("max", "Maximum", "num", False, "empty = no upper limit",
+             "Number, profile parameter or an expression that gives a number."),
+            ("quando", "Only when", "expr", False, "e.g. flow_lpm > vazao_min_lpm",
+             "Only checks the samples where this condition holds."),
+            ("duracao_s", "Out for at least (s)", "num", False, "0 = one sample is enough",
+             "Ignores excursions shorter than this."),
+            ("juntar_s", "Merge stretches closer than (s)", "num", False, "0 = do not merge",
+             "Stretches separated by less than this become one."),
+            ("um_alerta", "Single alert", "bool", False, "sums up all stretches in one alert",
+             "Checked: a single alert with the list of stretches. Unchecked: one alert per stretch (up to 5)."),
         ],
     },
     "condicao": {
-        "titulo": "Condição que deve valer",
-        "curto": "condição",
-        "descricao": "Quando a primeira condição vale, a segunda também deve valer. Gera alerta nos trechos em que "
-                     "não vale por pelo menos N segundos (ex. bomba ligada → deve haver vazão).",
+        "titulo": "Condition that must hold",
+        "curto": "condition",
+        "descricao": "When the first condition holds, the second must hold too. Raises an alert on the stretches where "
+                     "it does not hold for at least N seconds (e.g. pump on → there must be flow).",
         "campos": [
-            ("quando", "Quando", "expr", False, "vazio = sempre; ex. pump_hz > 1",
-             "Situação em que a exigência se aplica."),
-            ("exigir", "Exigir", "expr", True, "ex. flow_lpm >= vazao_min_lpm",
-             "O que deve ser verdade nessa situação."),
-            ("duracao_s", "Por pelo menos (s)", "num", False, "ignora violações mais curtas",
-             "Duração mínima de uma violação para virar alerta."),
-            ("juntar_s", "Juntar trechos a menos de (s)", "num", False, "0 = não junta",
-             "Trechos separados por menos que isto viram um só."),
-            ("um_alerta", "Um alerta só", "bool", False, "resume todos os trechos num alerta",
-             "Marcado: um único alerta com a lista de trechos."),
+            ("quando", "When", "expr", False, "empty = always; e.g. pump_hz > 1",
+             "Situation in which the requirement applies."),
+            ("exigir", "Require", "expr", True, "e.g. flow_lpm >= vazao_min_lpm",
+             "What must be true in that situation."),
+            ("duracao_s", "For at least (s)", "num", False, "ignores shorter violations",
+             "Minimum duration of a violation to become an alert."),
+            ("juntar_s", "Merge stretches closer than (s)", "num", False, "0 = do not merge",
+             "Stretches separated by less than this become one."),
+            ("um_alerta", "Single alert", "bool", False, "sums up all stretches in one alert",
+             "Checked: a single alert with the list of stretches."),
         ],
     },
     "trechos": {
-        "titulo": "Verificação por trecho",
-        "curto": "por trecho",
-        "descricao": "Acha os trechos em que uma condição vale (ex. aquecedor ligado por 2 min) e, em cada um, "
-                     "confere um resultado numérico calculado só naquele trecho (ex. a saída do aquecedor subiu pelo menos 0,5 K).",
+        "titulo": "Check per stretch",
+        "curto": "per stretch",
+        "descricao": "Finds the stretches where a condition holds (e.g. heater on for 2 min) and, on each one, "
+                     "checks a numeric result computed on that stretch only (e.g. the heater outlet rose at least 0.5 K).",
         "campos": [
-            ("quando", "Trechos onde", "expr", True, "ex. duty_pct >= duty_min_pct",
-             "Define os trechos que serão analisados."),
-            ("duracao_s", "Trecho com pelo menos (s)", "num", False, "trechos mais curtos são ignorados",
-             "Duração mínima de um trecho."),
-            ("parte", "Parte do trecho", ("inteiro", "segunda_metade", "primeira_metade"), False,
-             "segunda metade = já em regime",
-             "Em que parte de cada trecho as funções de resumo (media, mediana…) são calculadas."),
-            ("se_trecho", "Só se no trecho", "escalar", False, "ex. media(flow_lpm) > 1",
-             "Condição (um número) calculada no trecho; se falsa, o trecho é pulado."),
-            ("exigir", "Exigir no trecho", "escalar", True, "ex. maior(T_heater_out - T_return) > 0.5",
-             "Condição (um número) calculada no trecho. Se falsa, gera alerta para o trecho."),
-            ("um_alerta", "Um alerta só", "bool", False, "junta os trechos que falharam",
-             "Marcado: um único alerta ('em N de M trechos'), com valores calculados sobre todos eles."),
+            ("quando", "Stretches where", "expr", True, "e.g. duty_pct >= duty_min_pct",
+             "Defines the stretches to analyse."),
+            ("duracao_s", "Stretch of at least (s)", "num", False, "shorter stretches are ignored",
+             "Minimum duration of a stretch."),
+            ("parte", "Part of the stretch", ("inteiro", "segunda_metade", "primeira_metade"), False,
+             "second half = already steady",
+             "Which part of each stretch the summary functions (media, mediana…) are computed on."),
+            ("se_trecho", "Only if in the stretch", "escalar", False, "e.g. media(flow_lpm) > 1",
+             "Condition (a number) computed on the stretch; if false, the stretch is skipped."),
+            ("exigir", "Require in the stretch", "escalar", True, "e.g. maior(T_heater_out - T_return) > 0.5",
+             "Condition (a number) computed on the stretch. If false, raises an alert for the stretch."),
+            ("um_alerta", "Single alert", "bool", False, "merges the stretches that failed",
+             "Checked: a single alert ('in N of M stretches'), with values computed over all of them."),
         ],
     },
     "ensaio": {
-        "titulo": "Condição do ensaio inteiro",
-        "curto": "ensaio inteiro",
-        "descricao": "Uma condição calculada uma vez (ex. o medidor de vazão nunca saiu do zero; os sensores "
-                     "do laço concordam em repouso). Opcionalmente só nas amostras de um trecho (ex. em repouso).",
+        "titulo": "Whole-test condition",
+        "curto": "whole test",
+        "descricao": "A condition computed once (e.g. the flow meter never left zero; the loop sensors "
+                     "agree at rest). Optionally only on the samples of a stretch (e.g. at rest).",
         "campos": [
-            ("quando", "Só nas amostras onde", "expr", False, "vazio = ensaio inteiro",
-             "Restringe as funções de resumo a estas amostras."),
-            ("duracao_s", "Em trechos de pelo menos (s)", "num", False, "com 'Só nas amostras onde'",
-             "Só conta trechos contínuos desta duração."),
-            ("exigir", "Exigir", "escalar", True, "ex. not (desvio(flow_lpm) < 0.05 and mediana(flow_lpm) <= 0.3)",
-             "Condição que deve ser verdadeira; se falsa, gera um alerta."),
+            ("quando", "Only on samples where", "expr", False, "empty = whole test",
+             "Restricts the summary functions to these samples."),
+            ("duracao_s", "In stretches of at least (s)", "num", False, "with 'Only on samples where'",
+             "Only counts continuous stretches of this duration."),
+            ("exigir", "Require", "escalar", True, "e.g. not (desvio(flow_lpm) < 0.05 and mediana(flow_lpm) <= 0.3)",
+             "Condition that must be true; if false, raises an alert."),
         ],
     },
     "causa_efeito": {
-        "titulo": "Causa → efeito",
-        "curto": "causa → efeito",
-        "descricao": "Se a causa vale por pelo menos N s, o efeito deve mudar no sentido esperado pelo menos X "
-                     "dentro de T s (ex. válvula do chiller aberta → retorno esfria 0,2 K em 5 min).",
+        "titulo": "Cause → effect",
+        "curto": "cause → effect",
+        "descricao": "If the cause holds for at least N s, the effect must change in the expected direction by at least X "
+                     "within T s (e.g. chiller valve open → return cools 0.2 K in 5 min).",
         "campos": [
-            ("causa", "Causa", "expr", True, "ex. duty_pct > 50",
-             "Condição que dispara a verificação."),
-            ("causa_duracao_s", "Causa por pelo menos (s)", "num", False, "padrão 60",
-             "Só trechos de causa com esta duração."),
-            ("efeito", "Efeito (sinal ou expressão)", "expr", True, "ex. T_heater_out",
-             "Sinal que deve reagir."),
-            ("sentido", "Sentido", ("sobe", "desce", "muda"), True, "como o efeito deve mudar",
-             "sobe/desce em relação ao valor logo antes da causa; muda = qualquer sentido."),
-            ("minimo", "Mudança mínima", "num", True, "na unidade do efeito (ex. K)",
-             "Quanto o efeito tem de mudar."),
-            ("dentro_de_s", "Dentro de (s)", "num", False, "padrão 300",
-             "Tempo máximo, contado do início da causa."),
+            ("causa", "Cause", "expr", True, "e.g. duty_pct > 50",
+             "Condition that triggers the check."),
+            ("causa_duracao_s", "Cause for at least (s)", "num", False, "default 60",
+             "Only cause stretches with this duration."),
+            ("efeito", "Effect (signal or expression)", "expr", True, "ex. T_heater_out",
+             "Signal that must react."),
+            ("sentido", "Direction", ("sobe", "desce", "muda"), True, "how the effect must change",
+             "sobe (rises) / desce (falls) relative to the value just before the cause; muda = either direction."),
+            ("minimo", "Minimum change", "num", True, "in the effect's unit (e.g. K)",
+             "How much the effect has to change."),
+            ("dentro_de_s", "Within (s)", "num", False, "default 300",
+             "Maximum time, counted from the start of the cause."),
         ],
     },
     "sinais_obrigatorios": {
-        "titulo": "Sinais obrigatórios",
-        "curto": "sinais obrigatórios",
-        "descricao": "Os sinais listados devem existir no ensaio (com pelo menos um valor válido). "
-                     "Útil para pegar colunas que não foram reconhecidas ou canais desligados.",
+        "titulo": "Required signals",
+        "curto": "required signals",
+        "descricao": "The listed signals must exist in the test (with at least one valid value). "
+                     "Useful to catch columns that were not recognized or channels that were off.",
         "campos": [
-            ("sinais", "Sinais", "lista", True, "ex. duty_pct, flow_lpm",
-             "Sinais exigidos em todos os ensaios em que a regra roda (use 'Só se' para limitar, "
-             "ex. com_bateria)."),
+            ("sinais", "Signals", "lista", True, "e.g. duty_pct, flow_lpm",
+             "Signals required in every test the rule runs on (use 'Only if' to limit it, "
+             "e.g. com_bateria)."),
         ],
     },
     "notas_leitura": {
-        "titulo": "Notas da leitura",
-        "curto": "notas da leitura",
-        "descricao": "Transforma em alertas o que aconteceu ao ler os arquivos: avisos do leitor, alinhamento "
-                     "incerto entre fontes de dados, colunas sem sinal definido e erros gravados pelo BMS Orion.",
+        "titulo": "Reading notes",
+        "curto": "reading notes",
+        "descricao": "Turns what happened while reading the files into alerts: reader warnings, uncertain "
+                     "alignment between data sources, columns without a defined signal and errors logged by the Orion BMS.",
         "campos": [
-            ("fonte", "O quê", ("notas", "alinhamento", "colunas_sem_sinal", "erros_orion"), True, "",
-             "notas = mensagens do leitor; alinhamento = fonte de dados alinhada só pelo relógio, com "
-             "correlação duvidosa ou não alinhada; colunas_sem_sinal = colunas que não casam com nenhum alias "
-             "(aparecem com o nome original); erros_orion = arquivos de erro do BMS."),
+            ("fonte", "What", ("notas", "alinhamento", "colunas_sem_sinal", "erros_orion"), True, "",
+             "notas = reader messages; alinhamento = data source aligned only by the clock, with "
+             "doubtful correlation or not aligned; colunas_sem_sinal = columns that match no alias "
+             "(shown with their original name); erros_orion = BMS error files."),
         ],
     },
 }
@@ -179,12 +179,12 @@ def validate(rule: dict, known_names: set | None = None) -> list[str]:
     errs = []
     tipo = rule.get("tipo")
     if tipo not in TIPOS:
-        return [f"tipo desconhecido: {tipo!r} (use {', '.join(TIPOS)})"]
+        return [f"unknown type: {tipo!r} (use {', '.join(TIPOS)})"]
     for key, lab, kind, req, *_ in fields(tipo):
         v = rule.get(key)
         empty = v is None or (isinstance(v, str) and not v.strip()) or v == [] or v == {}
         if req and empty:
-            errs.append(f"'{lab}' é obrigatório")
+            errs.append(f"'{lab}' is required")
             continue
         if empty:
             continue
@@ -194,9 +194,9 @@ def validate(rule: dict, known_names: set | None = None) -> list[str]:
             except expr.ExprError as ex:
                 errs.append(f"{lab}: {ex}")
         elif isinstance(kind, tuple) and v not in kind:
-            errs.append(f"{lab}: use um de {', '.join(kind)}")
+            errs.append(f"{lab}: use one of {', '.join(kind)}")
         elif kind == "mapa" and not isinstance(v, dict):
-            errs.append(f"{lab}: deve ser tipo: [sinais]")
+            errs.append(f"{lab}: must be type: [signals]")
     return errs
 
 
@@ -247,7 +247,7 @@ def run_rule(rule: dict, ctx, ev: expr.Evaluator):
         if rule.get("para_cada"):
             sigs = _signals_for(rule, ctx.e)
             if not sigs:
-                raise NotApplicable("nenhum sinal casa com 'para cada'")
+                raise NotApplicable("no signal matches 'for each'")
             out, avaliou = [], False
             for s in sigs:
                 sev = ev.with_current(s)
@@ -261,13 +261,13 @@ def run_rule(rule: dict, ctx, ev: expr.Evaluator):
                 except expr.MissingSignal:
                     continue
             if not avaliou:
-                raise NotApplicable("não se aplica a nenhum dos sinais")
+                raise NotApplicable("does not apply to any of the signals")
             return out
         if has_se and not ev.eval_scalar(rule["se"]):
-            raise NotApplicable(f"condição 'se' falsa: {rule['se']}")
+            raise NotApplicable(f"condition 'se' is false: {rule['se']}")
         return _run_one(rule, ctx, ev, None)
     except expr.MissingSignal as ex:
-        raise NotApplicable(f"falta {ex.args[0]}") from None
+        raise NotApplicable(f"missing {ex.args[0]}") from None
 
 
 def _alert(rule, ev, sig, t_ini=None, t_fim=None, extra_det="", mask=None):
@@ -275,7 +275,7 @@ def _alert(rule, ev, sig, t_ini=None, t_fim=None, extra_det="", mask=None):
     info = schema.signal_info(sig) if sig else None
     names = {"sinal": sig or "", "rotulo": info.label if info else ""}
     wev = ev.with_mask(mask) if mask is not None else ev
-    titulo = expr.render(rule.get("nome") or rule.get("id", "Regra"), wev, names)
+    titulo = expr.render(rule.get("nome") or rule.get("id", "Rule"), wev, names)
     det = expr.render(rule.get("mensagem") or "", wev, names)
     det = (det + (" " if det and extra_det else "") + extra_det).strip()
     return Alert(rule.get("nivel", "aviso"), rule.get("categoria", "usuario"), str(rule.get("id", "U")), titulo,
@@ -292,14 +292,14 @@ def _segments_to_alerts(rule, ev, sig, segs, bad_mask):
         for a, b in segs:
             m |= (t >= a) & (t <= b)
         n = int(bad_mask.sum())
-        extra = f"{n} amostra(s); trechos: {summarize_intervals(segs)}."
+        extra = f"{n} sample(s); stretches: {summarize_intervals(segs)}."
         return [_alert(rule, ev, sig, segs[0][0], segs[-1][1], extra, m)]
     out = []
     for a, b in segs[:5]:
         m = (t >= a) & (t <= b)
         out.append(_alert(rule, ev, sig, a, b, f"({(b - a) / 60:.1f} min)", m))
     if len(segs) > 5:
-        out.append(_alert(rule, ev, sig, segs[5][0], segs[-1][1], f"(+{len(segs) - 5} trechos semelhantes)"))
+        out.append(_alert(rule, ev, sig, segs[5][0], segs[-1][1], f"(+{len(segs) - 5} similar stretches)"))
     return out
 
 
@@ -321,8 +321,8 @@ def _run_one(rule, ctx, ev, sig):
         segs = intervals(bad, t, _num(ev, rule, "duracao_s", 0.0), _num(ev, rule, "juntar_s", 0.0))
         if segs and not rule.get("mensagem"):
             vals = v[bad]
-            rule = dict(rule, mensagem=f"Valores de {np.nanmin(vals):.4g} a {np.nanmax(vals):.4g}, "
-                                       f"faixa [{'−∞' if lo is None else f'{lo:g}'}, "
+            rule = dict(rule, mensagem=f"Values from {np.nanmin(vals):.4g} to {np.nanmax(vals):.4g}, "
+                                       f"range [{'−∞' if lo is None else f'{lo:g}'}, "
                                        f"{'+∞' if hi is None else f'{hi:g}'}].")
         return _segments_to_alerts(rule, ev, sig, segs, bad)
 
@@ -336,7 +336,7 @@ def _run_one(rule, ctx, ev, sig):
         on = ev.eval_bool(rule["quando"])
         segs = intervals(on, t, _num(ev, rule, "duracao_s", 0.0))
         if not segs:
-            raise NotApplicable(f"nenhum trecho com {rule['quando']}")
+            raise NotApplicable(f"no stretch with {rule['quando']}")
         parte = rule.get("parte", "inteiro")
         out, n_av = [], 0
         for a, b in segs:
@@ -353,17 +353,17 @@ def _run_one(rule, ctx, ev, sig):
             if not wev.eval_scalar(rule["exigir"]):
                 out.append(_alert(rule, ev, sig, a, b, "", m))
         if not n_av:
-            raise NotApplicable("nenhum trecho passou em 'só se no trecho'")
+            raise NotApplicable("no stretch passed 'only if in the stretch'")
         if out and rule.get("um_alerta"):
             m = np.zeros(len(t), bool)
             for a_ in out:
                 m |= (t >= a_.t_ini) & (t <= a_.t_fim)
             return [_alert(rule, ev, sig, out[0].t_ini, out[-1].t_fim,
-                           f"Em {len(out)} de {n_av} trechos.", m)]
+                           f"In {len(out)} of {n_av} stretches.", m)]
         if len(out) > 5:
             first = out[:5]
             last = out[5]
-            last.detalhe = (last.detalhe + f" (+{len(out) - 6} trechos semelhantes)").strip()
+            last.detalhe = (last.detalhe + f" (+{len(out) - 6} similar stretches)").strip()
             last.t_fim = out[-1].t_fim
             out = first + [last]
         return out
@@ -375,7 +375,7 @@ def _run_one(rule, ctx, ev, sig):
             dur = _num(ev, rule, "duracao_s", 0.0)
             segs = intervals(on, t, dur)
             if not segs:
-                raise NotApplicable(f"nenhum trecho com {rule['quando']}")
+                raise NotApplicable(f"no stretch with {rule['quando']}")
             mask = np.zeros(len(t), bool)
             for a, b in segs:
                 mask |= (t >= a) & (t <= b)
@@ -407,12 +407,12 @@ def _run_one(rule, ctx, ev, sig):
             ch = {"sobe": np.max(y) - y0, "desce": y0 - np.min(y),
                   "muda": max(np.max(y) - y0, y0 - np.min(y))}[sentido]
             if ch < need:
-                verbo = {"sobe": "subiu", "desce": "desceu", "muda": "mudou"}[sentido]
-                det = (f"{rule['causa']} durante {(b - a) / 60:.1f} min, mas {rule['efeito']} {verbo} só "
-                       f"{ch:.3g} (mínimo {need:g}) em {min(b - a, within):.0f} s.")
+                verbo = {"sobe": "rose", "desce": "fell", "muda": "changed"}[sentido]
+                det = (f"{rule['causa']} for {(b - a) / 60:.1f} min, but {rule['efeito']} {verbo} only "
+                       f"{ch:.3g} (minimum {need:g}) in {min(b - a, within):.0f} s.")
                 out.append(_alert(rule, ev, sig, a, min(b, a + within), det, w))
         if len(out) > 5:
-            out[5].detalhe += f" (+{len(out) - 6} trechos semelhantes)"
+            out[5].detalhe += f" (+{len(out) - 6} similar stretches)"
             out[5].t_fim = out[-1].t_fim
             out = out[:6]
         return out
@@ -421,7 +421,7 @@ def _run_one(rule, ctx, ev, sig):
         req = rule.get("sinais") or []
         req = [req] if isinstance(req, str) else list(req)
         if not req:
-            raise NotApplicable("nenhum sinal listado")
+            raise NotApplicable("no signal listed")
         miss = [s for s in req if not ctx.e.has(s)]
         if not miss:
             return []
@@ -442,14 +442,14 @@ def _run_one(rule, ctx, ev, sig):
             if not ctx.e.unmapped:
                 return []
             cols = [f"{c} ({f})" for f, c in ctx.e.unmapped]
-            return [Alert(titulo=f"{len(cols)} coluna(s) sem sinal definido",
-                          detalhe="Aparecem com o nome original. Para dar um nome, acrescente a coluna aos aliases "
-                                  "de um sinal (Configuração › Sinais): " + ", ".join(cols[:40])
+            return [Alert(titulo=f"{len(cols)} column(s) without a defined signal",
+                          detalhe="Shown with their original name. To name one, add the column to the aliases "
+                                  "of a signal (Settings › Signals): " + ", ".join(cols[:40])
                                   + (" …" if len(cols) > 40 else ""),
                           sinais=[c for _, c in ctx.e.unmapped], **base)]
         if fonte == "erros_orion":
-            return [Alert(titulo="Erro registrado pelo Orion", detalhe=m, **base) for m in ctx.e.orion_errors]
-    raise ValueError(f"tipo desconhecido: {tipo}")
+            return [Alert(titulo="Error logged by Orion", detalhe=m, **base) for m in ctx.e.orion_errors]
+    raise ValueError(f"unknown type: {tipo}")
 
 
 def _sigs(rule, current=None) -> list[str]:

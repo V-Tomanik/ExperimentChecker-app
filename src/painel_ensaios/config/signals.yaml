@@ -1,166 +1,166 @@
-# SINAIS: o nome único de cada medida, usado nos gráficos e nas regras.
+# SIGNALS: the unique name of each measurement, used in the plots and in the rules.
 #
-# Como funciona
-# - Cada arquivo (fonte de dados) é lido e cada coluna é comparada com os
-#   "aliases" abaixo. A coluna que casar vira o sinal (ex. a coluna CAUDAL_VOLUM
-#   do LabVIEW vira flow_lpm). A comparação ignora maiúsculas/minúsculas,
-#   espaços, "_" e "()".
-# - A lista de aliases é uma ordem de PREFERÊNCIA: se duas colunas (da mesma
-#   fonte ou de fontes diferentes) casam com o mesmo sinal, vale a que aparece
-#   primeiro na lista. Se ela estiver vazia (só zeros ou sem valores), usa-se a
-#   seguinte. Ex.: I_bat usa a corrente do Orion e, sem Orion, a da fonte.
-# - Coluna que não casa com nenhum alias continua disponível com o nome
-#   original (no "Explorar sinais" e nas regras) e gera um aviso (regra L04).
-# - Isto vale para todos os ensaios: configure antes de ler os arquivos.
+# How it works
+# - Each file (data source) is read and each column is compared with the
+#   "aliases" below. The matching column becomes the signal (e.g. the LabVIEW
+#   column CAUDAL_VOLUM becomes flow_lpm). The comparison ignores case,
+#   spaces, "_" and "()".
+# - The alias list is an order of PREFERENCE: if two columns (from the same
+#   source or from different sources) match the same signal, the one listed
+#   first wins. If it is empty (only zeros or no values), the next one is
+#   used. E.g. I_bat uses the Orion current and, without Orion, the supply's.
+# - A column that matches no alias stays available under its original name
+#   (in "Explore signals" and in the rules) and raises a warning (rule L04).
+# - This applies to every test: set it up before reading the files.
 #
-# Campos: label (nome nos gráficos), unit (unidade), group (grupo do gráfico),
-# aliases (nomes de coluna, em ordem de preferência), confirmar: true (mapeamento
-# ainda a confirmar; aparece com "(?)").
+# Fields: label (name in the plots), unit, group (plot group),
+# aliases (column names, in order of preference), confirmar: true (mapping
+# still to be confirmed; shown with "(?)").
 
 signals:
-  # ---------------- Atuadores ----------------
+  # ---------------- Actuators ----------------
   duty_pct:
-    label: Duty cycle do aquecedor
+    label: Heater duty cycle
     unit: "%"
     group: atuadores
     aliases: [DutyC_Res, DutyCycle, resControl, ResistorDemand]
   duty_period_s:
-    label: Período do PWM
+    label: PWM period
     unit: s
     group: atuadores
     aliases: [Periodo_Res]
   valve_pct:
-    label: Válvula de troca do chiller
+    label: Chiller exchange valve
     unit: "%"
     group: atuadores
     aliases: [Valve_Refrig, ValveControl, valveControl]
   pump_hz:
-    label: Frequência da bomba
+    label: Pump frequency
     unit: Hz
     group: atuadores
     aliases: [FreqMotor]
   control_input:
-    label: Entrada de controle
+    label: Control input
     unit: "-"
     group: atuadores
     aliases: [Control_Input]
   chiller_setpoint_C:
-    label: Setpoint do chiller
+    label: Chiller setpoint
     unit: °C
     group: atuadores
     aliases: [SetTempChiller]
   chiller_command:
-    label: Comando do chiller
+    label: Chiller command
     unit: "-"
     group: atuadores
     aliases: [CommandChiller]
 
-  # ---------------- Vazões ----------------
+  # ---------------- Flows ----------------
   flow_lpm:
-    label: Vazão do laço principal (no HIL, coolant da cold plate)
+    label: Main loop flow (in HIL, cold plate coolant)
     unit: L/min
     group: vazao
     aliases: [CAUDAL_VOLUM, CAUDAL_VOLUMETRICO, CAUDAL_VOLUMET, FlowRead, flowSensor]
   flow_tank_lpm:
-    label: Vazão no tanque (lado HRS no HIL)
+    label: Tank flow (HRS side in HIL)
     unit: L/min
     group: vazao
     aliases: [FlowInTank]
   flow_cp_set_lpm:
-    label: Vazão comandada na cold plate
+    label: Commanded cold plate flow
     unit: L/min
     group: vazao
     confirmar: true
     aliases: [FlowControlColdPlate]
 
-  # ---------------- Temperaturas do laço ----------------
+  # ---------------- Loop temperatures ----------------
   T_heater_out:
-    label: Saída do aquecedor
+    label: Heater outlet
     unit: °C
     group: laco
     aliases: [T_SAL_RES, TResistencia]
   T_valve_in:
-    label: Entrada da válvula 3 vias
+    label: 3-way valve inlet
     unit: °C
     group: laco
     aliases: [T_ENTRADA_VAL, T_ENT_VALV, TValvula]
   T_return:
-    label: Retorno
+    label: Return
     unit: °C
     group: laco
     aliases: [T_RETORNO, TRetorno]
   T_cp_in:
-    label: Entrada da cold plate
+    label: Cold plate inlet
     unit: °C
     group: laco
     aliases: [T_COOL_IN, TEntradaColdP]
   T_cp_out:
-    label: Saída da cold plate
+    label: Cold plate outlet
     unit: °C
     group: laco
     aliases: [T_COOL_OUT, TSalidaColdP]
   T_tank_in:
-    label: Entrada do tanque
+    label: Tank inlet
     unit: °C
     group: laco
     aliases: [TEntradaTanque]
   T_tank_out:
-    label: Saída do tanque
+    label: Tank outlet
     unit: °C
     group: laco
     aliases: [TSalidaTanque]
   T_hx_in:
-    label: Entrada do trocador (Euroklimat)
+    label: Heat exchanger inlet (Euroklimat)
     unit: °C
     group: laco
     confirmar: true
     aliases: [TEntradaEuroK, T_ENTR_ENFRIA]
   T_hx_out:
-    label: Saída do trocador (Euroklimat)
+    label: Heat exchanger outlet (Euroklimat)
     unit: °C
     group: laco
     confirmar: true
     aliases: [TSalidaEurok, T_SAL_ENFRIA]
   T_ctrl_ref:
-    label: Temperatura usada no controle do fluido
+    label: Temperature used for fluid control
     unit: °C
     group: laco
     aliases: [TrefrigControl]
   T_amb:
-    label: Ambiente (câmara)
+    label: Ambient (chamber)
     unit: °C
     group: ambiente
     aliases: [T_AMB, Tambient]
 
-  # ---------------- Bateria / emulador ----------------
+  # ---------------- Battery / emulator ----------------
   T_bat_ctrl:
-    label: Temperatura da bateria usada no controle
+    label: Battery temperature used for control
     unit: °C
     group: bateria
     aliases: [TbatControl]
   T_tank_diag_L:
-    label: Interior do tanque, diagonal L
+    label: Inside the tank, diagonal L
     unit: °C
     group: bateria
     aliases: [TDiagonalL]
   T_tank_diag_C:
-    label: Interior do tanque, diagonal centro
+    label: Inside the tank, diagonal centre
     unit: °C
     group: bateria
     aliases: [TDiagonalCentro]
   T_tank_diag_P:
-    label: Interior do tanque, diagonal porta
+    label: Inside the tank, diagonal door
     unit: °C
     group: bateria
     aliases: [TDiagonalPuerta]
   V_mod:
-    # mesma grandeza em qualquer fonte: é o sinal usado para sincronizar as fontes
-    label: Tensão do pack
+    # same quantity in every source: the signal used to synchronize the sources
+    label: Pack voltage
     unit: V
     group: eletrico
     aliases: [V_MOD, BatteryVoltage, PackVoltage, "Pack Voltage", V_source]
   I_bat:
-    label: Corrente do pack
+    label: Pack current
     unit: A
     group: eletrico
     aliases: [CurrentSensor, PackAmperage_Current_, "Pack Amperage (Current)"]
@@ -171,41 +171,41 @@ signals:
     aliases: [PackStateOfCharge_SOC_, "Pack State of Charge (SOC)"]
 
   orion_errors:
-    label: Erros ativos no Orion
+    label: Active errors in Orion
     unit: "-"
     group: eletrico
     aliases: [ErrorsPresent, "Errors Present"]
   I_source:
-    # sinal oposto ao do Orion (a032: correlação −1,00), por isso não é alias de I_bat
-    label: Corrente da fonte Cinergia
+    # opposite sign to Orion (a032: correlation −1.00), so it is not an alias of I_bat
+    label: Cinergia supply current
     unit: A
     group: eletrico
     aliases: [I_source]
   P_source:
-    label: Potência da fonte
+    label: Supply power
     unit: W
     group: eletrico
     aliases: [P_source]
 
-  # ---------------- Pressões ----------------
+  # ---------------- Pressures ----------------
   p_in_bar:
-    label: Pressão de entrada
+    label: Inlet pressure
     unit: bar
     group: pressao
     aliases: [P_IN]
   p_out_bar:
-    label: Pressão de saída
+    label: Outlet pressure
     unit: bar
     group: pressao
     aliases: [P_OUT]
 
-# Famílias de sinais numerados (geradas automaticamente a partir do nome da coluna):
-#   T_cell_NN  <- BTn, PTn   (temperaturas das células, n = 1..30)
-#   T_plate_N  <- CPn        (temperaturas da cold plate, n = 1..5)
+# Families of numbered signals (generated automatically from the column name):
+#   T_cell_NN  <- BTn, PTn   (cell temperatures, n = 1..30)
+#   T_plate_N  <- CPn        (cold plate temperatures, n = 1..5)
 patterns:
   - regex: '^(?:BT|PT)(\d+)$'
     template: 'T_cell_{n:02d}'
-    label: 'Célula {n}'
+    label: 'Cell {n}'
     unit: °C
     group: bateria
   - regex: '^CP(\d+)$'
@@ -214,16 +214,16 @@ patterns:
     unit: °C
     group: bateria
 
-# Colunas de tempo reconhecidas (em ordem de preferência): viram o eixo de tempo
-# da fonte de dados (ms = milissegundos, s = segundos).
+# Recognized time columns (in order of preference): they become the time axis
+# of the data source (ms = milliseconds, s = seconds).
 time_columns:
   ms: ['TickTime(ms)', 'Tick(ms)', 'TickTime_ms_', 'Tick_ms_']
   s: ['Time', 'CalculatedTime']
 
-# Arquivos antigos sem cabeçalho (tab, 9 colunas), lidos do a015_labview.mat.
-# T1..T4: significado a confirmar com Vi.
+# Old files without a header (tab, 9 columns), names taken from a015_labview.mat.
+# T1..T4: meaning still to be confirmed.
 legacy_columns: [iterations, resControl, valveControl, resSensor, flowSensor, T1, T2, T3, T4]
 legacy_dt_s: 0.1
 
-# Valores acima deste módulo são sentinelas (ex. 9.9e37 do LabVIEW/Keysight).
+# Values above this magnitude are sentinels (e.g. 9.9e37 from LabVIEW/Keysight).
 sentinel_abs: 1.0e30

@@ -128,8 +128,8 @@ def planejar(ref: model.TestRef, with_orion: bool = True, progress=None,
         imp.fontes.append(FonteImp(
             l.fonte.nome, l.path, raw.reset_index(drop=True), l.canon.df[["t_s"] + sinais],
             principal=(k == 0), t0=l.t0, auto_s=float(l.offset_s) if k else 0.0, usar=l.ok,
-            metodo=(res.method if res else "referência"),
-            descricao=("referência de tempo" if k == 0 else res.describe() if res else ""),
+            metodo=(res.method if res else "reference"),
+            descricao=("time reference" if k == 0 else res.describe() if res else ""),
             alinhavel=l.ok))
     if rec:
         aplicar_receita(imp, rec)
@@ -149,9 +149,9 @@ def aplicar_receita(imp: Importacao, rec: dict):
     if antiga and antiga != imp.principal.nome:
         # outra referência de tempo: cortes e ajustes da receita não valem mais
         imp.inicio_s, imp.fim_s = 0.0, None
-        imp.alertas.append((f"A fonte principal mudou de {antiga} para {imp.principal.nome}",
-                            "Os cortes de início/fim e os ajustes manuais da receita estavam no tempo da "
-                            "principal antiga e foram zerados. Confira e grave de novo."))
+        imp.alertas.append((f"The main source changed from {antiga} to {imp.principal.nome}",
+                            "The start/end cuts and the manual adjustments in the recipe were in the time of the "
+                            "old main source and were reset. Check and save again."))
         for f in imp.fontes:
             spec = fr.get(f.nome) or {}
             if "usar" in spec:
@@ -173,10 +173,10 @@ def construir(imp: Importacao, progress=None) -> tuple[pd.DataFrame, dict]:
     say = progress or (lambda m: None)
     passo = float(imp.passo_s)
     if passo <= 0:
-        raise ValueError("o passo de reamostragem deve ser maior que zero")
+        raise ValueError("the resampling step must be greater than zero")
     ini, fim = float(imp.inicio_s), imp.fim_efetivo
     if fim <= ini:
-        raise ValueError("o fim do corte deve ser depois do início")
+        raise ValueError("the end of the cut must be after the start")
     t = np.round(np.arange(ini, fim + passo * 1e-6, passo), 9)
     out: dict[str, np.ndarray] = {}
     if imp.t0 is not None:
@@ -187,7 +187,7 @@ def construir(imp: Importacao, progress=None) -> tuple[pd.DataFrame, dict]:
     for f in imp.fontes:
         if not f.usar:
             continue
-        say(f"Unindo {f.nome}")
+        say(f"Merging {f.nome}")
         ta = f.raw["t_s"].to_numpy(dtype=float) + f.deslocamento_s
         for col in f.raw.columns:
             if col == "t_s":
@@ -223,10 +223,10 @@ MATLAB_USO = ("S = load('<arquivo>.mat'); T = struct2table(S.unifiedDataset); "
 def salvar(imp: Importacao, df: pd.DataFrame, colunas: dict, progress=None) -> dict[str, Path]:
     say = progress or (lambda m: None)
     p = caminhos(imp.ref)
-    say(f"Gravando {p['csv'].name}")
+    say(f"Writing {p['csv'].name}")
     df.to_csv(p["csv"], index=False, float_format="%.10g")
 
-    say(f"Gravando {p['mat'].name}")
+    say(f"Writing {p['mat'].name}")
     from scipy.io import savemat
     campos, usados = {}, set()
     nomes_orig = []
@@ -245,10 +245,10 @@ def salvar(imp: Importacao, df: pd.DataFrame, colunas: dict, progress=None) -> d
             do_compression=True, long_field_names=True, oned_as="column")
 
     rec = receita(imp, df, colunas)
-    cab = ("# Receita do dataset unificado (gerada pelo Painel de ensaios).\n"
-           "# Reimportar o ensaio reaproveita descricao, observacoes, corte, passo e os\n"
-           "# ajustes manuais de cada fonte. t do dataset = t da principal - corte.inicio_s;\n"
-           "# t da fonte + deslocamento_s = t da principal.\n"
+    cab = ("# Recipe of the unified dataset (written by the Test dashboard).\n"
+           "# Reimporting the test reuses descricao, observacoes, corte, passo and the\n"
+           "# manual adjustments of each source. dataset t = main source t - corte.inicio_s;\n"
+           "# source t + deslocamento_s = main source t.\n"
            f"# MATLAB: {MATLAB_USO}\n")
     p["receita"].write_text(cab + yaml.safe_dump(rec, allow_unicode=True, sort_keys=False, width=110),
                             encoding="utf-8")
@@ -297,7 +297,7 @@ def carregar(ref: model.TestRef, progress=None) -> model.Ensaio:
     (aliases de signals.yaml, por fonte) e as fontes já estão alinhadas."""
     t_start = time.time()
     p = caminhos(ref)
-    (progress or (lambda m: None))(f"Lendo {p['csv'].name}")
+    (progress or (lambda m: None))(f"Reading {p['csv'].name}")
     df = pd.read_csv(p["csv"], low_memory=False)
     rec = ler_receita(ref) or {}
     e = model.Ensaio(ref=ref)
@@ -327,7 +327,7 @@ def carregar(ref: model.TestRef, progress=None) -> model.Ensaio:
         fo = model.Fonte(nome, ".", principal=bool((fr.get(nome) or {}).get("principal")))
         lidas.append(model._Lida(fo, Path((fr.get(nome) or {}).get("arquivo", p["csv"].name)), c, None, False))
     if not lidas:
-        raise ValueError(f"{p['csv'].name} não tem colunas de dados")
+        raise ValueError(f"{p['csv'].name} has no data columns")
     model._merge(e, lidas)
     e.fontes = {n: ref.folder / (fr[n].get("arquivo") or "") for n in fr if (fr[n] or {}).get("usar", True)} \
         or {"unificado": p["csv"]}
@@ -337,11 +337,11 @@ def carregar(ref: model.TestRef, progress=None) -> model.Ensaio:
         aj = float(spec.get("ajuste_manual_s") or 0.0)
         txt = str(spec.get("como") or spec.get("metodo") or "")
         if aj:
-            txt += f"; ajuste manual {aj:+g} s (total {float(spec.get('deslocamento_s') or 0):+.0f} s)"
+            txt += f"; manual adjustment {aj:+g} s (total {float(spec.get('deslocamento_s') or 0):+.0f} s)"
         e.syncs[n] = sync.SyncResult(float(spec.get("deslocamento_s") or 0.0), float("nan"),
                                      str(spec.get("metodo") or "relogio"), texto=txt)
     e.sync_notes = [(a.get("titulo", ""), a.get("detalhe", "")) for a in rec.get("alertas_alinhamento") or []]
-    e.notes = [str(n) for n in rec.get("notas") or [] if not str(n).startswith("Ensaio não importado")]
+    e.notes = [str(n) for n in rec.get("notas") or [] if not str(n).startswith(("Ensaio não importado", "Test not imported"))]
     for f in ref.files:
         fo = model.fonte_de(f)
         if fo is not None and fo.leitor == "orion_erros":
@@ -360,6 +360,6 @@ def resumo_receita(rec: dict | None) -> str:
         return ""
     corte = rec.get("corte") or {}
     fim = corte.get("fim_s")
-    return (f"importado em {rec.get('criado', '?')} · passo {rec.get('passo_s', '?')} s · "
-            f"corte {corte.get('inicio_s', 0):g}–{'fim' if fim is None else f'{fim:g}'} s · "
-            f"{rec.get('amostras', '?')} amostras")
+    return (f"imported on {rec.get('criado', '?')} · step {rec.get('passo_s', '?')} s · "
+            f"cut {corte.get('inicio_s', 0):g}–{'end' if fim is None else f'{fim:g}'} s · "
+            f"{rec.get('amostras', '?')} samples")

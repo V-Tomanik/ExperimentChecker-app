@@ -95,19 +95,19 @@ class ProfileBar(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("<b>Perfil em edição:</b>"))
+        row.addWidget(QtWidgets.QLabel("<b>Profile being edited:</b>"))
         self.cmb = QtWidgets.QComboBox()
         self.cmb.setMinimumWidth(240)
-        self.cmb.setToolTip("Perfil mostrado nas abas Perfis e Verificações")
+        self.cmb.setToolTip("Profile shown in the Profiles and Checks tabs")
         self.cmb.activated.connect(self._on_pick)
         row.addWidget(self.cmb)
         for txt, fn, tip in (
-                ("💾 Salvar", self.save, "Grava o perfil na pasta de configuração (perfis/<nome>.yaml)"),
-                ("Duplicar…", self.duplicate, "Cria um perfil novo a partir deste"),
-                ("Novo vazio…", self.new_empty, "Cria um perfil sem regras"),
-                ("Abrir YAML…", self.import_profile, "Importa um arquivo de perfil (.yaml) de outra pessoa"),
-                ("Salvar como YAML…", self.export_profile, "Exporta este perfil para um arquivo .yaml"),
-                ("Excluir", self.delete_profile, "Apaga o arquivo do perfil da pasta de configuração")):
+                ("💾 Save", self.save, "Writes the profile to the settings folder (perfis/<name>.yaml)"),
+                ("Duplicate…", self.duplicate, "Creates a new profile from this one"),
+                ("New empty…", self.new_empty, "Creates a profile without rules"),
+                ("Open YAML…", self.import_profile, "Imports a profile file (.yaml) from someone else"),
+                ("Save as YAML…", self.export_profile, "Exports this profile to a .yaml file"),
+                ("Delete", self.delete_profile, "Deletes the profile file from the settings folder")):
             b = QtWidgets.QPushButton(txt)
             b.setToolTip(tip)
             b.clicked.connect(fn)
@@ -122,12 +122,12 @@ class ProfileBar(QtWidgets.QWidget):
         self.reload()
 
     def reload(self, select: str | None = None):
-        cur = select or (self.s.prof.nome if self.s.prof else "Padrão")
+        cur = select or (self.s.prof.nome if self.s.prof else profiles.DEFAULT)
         self._all = profiles.list_profiles()
         self.cmb.blockSignals(True)
         self.cmb.clear()
         for p in self._all:
-            self.cmb.addItem(p.nome + ("  (do app)" if p.builtin else "") + ("  ⚠" if p.erros else ""), p.nome)
+            self.cmb.addItem(p.nome + ("  (from the app)" if p.builtin else "") + ("  ⚠" if p.erros else ""), p.nome)
         i = max(0, self.cmb.findData(cur))
         self.cmb.setCurrentIndex(i)
         self.cmb.blockSignals(False)
@@ -139,24 +139,24 @@ class ProfileBar(QtWidgets.QWidget):
         if p is None:
             return
         if p.builtin:
-            txt = ("Perfil que vem com o app (não é alterado). Ao salvar, o app grava uma cópia com o mesmo nome em "
-                   f"<code>{html.escape(str(profiles.user_dir()))}</code>, que passa a valer; excluir a cópia volta "
-                   "ao original.")
+            txt = ("Profile that ships with the app (not changed). On save, the app writes a copy with the same name to "
+                   f"<code>{html.escape(str(profiles.user_dir()))}</code>, which then applies; deleting the copy goes back "
+                   "to the original.")
         elif p.path:
-            txt = f"Arquivo: <code>{html.escape(str(p.path))}</code>"
+            txt = f"File: <code>{html.escape(str(p.path))}</code>"
         else:
-            txt = f"Perfil novo, ainda não salvo (vai para <code>{html.escape(str(profiles.user_dir()))}</code>)"
+            txt = f"New profile, not saved yet (goes to <code>{html.escape(str(profiles.user_dir()))}</code>)"
         if p.erros:
-            txt += "<br><span style='color:#b00'>Problemas: " + html.escape("; ".join(p.erros)) + "</span>"
+            txt += "<br><span style='color:#b00'>Problems: " + html.escape("; ".join(p.erros)) + "</span>"
         if self.s.dirty:
-            txt += "  <b style='color:#c60'>• mudanças não salvas</b>"
+            txt += "  <b style='color:#c60'>• unsaved changes</b>"
         self.lbl.setText(txt)
 
     def confirm_discard(self) -> bool:
         if not self.s.dirty:
             return True
-        r = QtWidgets.QMessageBox.question(self, "Mudanças não salvas",
-                                           f"O perfil '{self.s.prof.nome}' tem mudanças não salvas. Descartar?")
+        r = QtWidgets.QMessageBox.question(self, "Unsaved changes",
+                                           f"Profile '{self.s.prof.nome}' has unsaved changes. Discard them?")
         return r == QtWidgets.QMessageBox.Yes
 
     def _on_pick(self, i):
@@ -177,22 +177,22 @@ class ProfileBar(QtWidgets.QWidget):
         self.s.state.emit()
 
     def _ask_name(self, title, default):
-        nome, ok = QtWidgets.QInputDialog.getText(self, title, "Nome do perfil:", text=default)
+        nome, ok = QtWidgets.QInputDialog.getText(self, title, "Profile name:", text=default)
         nome = nome.strip()
         if not ok or not nome:
             return None
         if profiles.get(nome) is not None:
-            QtWidgets.QMessageBox.warning(self, title, "Já existe um perfil com esse nome.")
+            QtWidgets.QMessageBox.warning(self, title, "A profile with that name already exists.")
             return None
         return nome
 
     def duplicate(self):
-        nome = self._ask_name("Duplicar perfil", f"{self.s.prof.nome} (cópia)")
+        nome = self._ask_name("Duplicate profile", f"{self.s.prof.nome} (copy)")
         if nome:
             self._add_new(self.s.prof.copy(nome))
 
     def new_empty(self):
-        nome = self._ask_name("Novo perfil", "Meu perfil")
+        nome = self._ask_name("New profile", "My profile")
         if nome:
             self._add_new(profiles.Profile({"nome": nome, "descricao": "", "aplica_a": {"ensaios": ["*"], "tipos": []},
                                             "prioridade": 0, "parametros": {}, "variaveis": {}, "regras": []}))
@@ -201,47 +201,47 @@ class ProfileBar(QtWidgets.QWidget):
         try:
             path = profiles.save(self.s.prof)
         except ValueError as ex:
-            QtWidgets.QMessageBox.warning(self, "Salvar perfil", f"O perfil tem problemas:\n{ex}")
+            QtWidgets.QMessageBox.warning(self, "Save profile", f"The profile has problems:\n{ex}")
             return
         self.s.dirty = False
         nome = self.s.prof.nome
         self.reload(select=nome)
         self.s.saved.emit(nome)
-        QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Salvo em {path}")
+        QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Saved to {path}")
 
     def import_profile(self):
         if not self.confirm_discard():
             return
-        f, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Abrir perfil", "", "Perfil (*.yaml *.yml)")
+        f, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Open profile", "", "Profile (*.yaml *.yml)")
         if not f:
             return
         try:
             p = profiles.import_file(f)
         except Exception as ex:  # noqa: BLE001
-            QtWidgets.QMessageBox.warning(self, "Abrir perfil", str(ex))
+            QtWidgets.QMessageBox.warning(self, "Open profile", str(ex))
             return
         self.s.dirty = False
         self.reload(select=p.nome)
         self.s.saved.emit(p.nome)
 
     def export_profile(self):
-        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar perfil como YAML",
-                                                     f"{profiles.slug(self.s.prof.nome)}.yaml", "Perfil (*.yaml)")
+        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save profile as YAML",
+                                                     f"{profiles.slug(self.s.prof.nome)}.yaml", "Profile (*.yaml)")
         if f:
             profiles.export(self.s.prof, f)
 
     def delete_profile(self):
         p = self.s.prof
         if p.builtin:
-            QtWidgets.QMessageBox.information(self, "Excluir", "O perfil que vem com o app não pode ser apagado.")
+            QtWidgets.QMessageBox.information(self, "Delete", "The profile that ships with the app cannot be deleted.")
             return
         if p.path is not None:
-            r = QtWidgets.QMessageBox.question(self, "Excluir perfil", f"Apagar o arquivo {p.path}?")
+            r = QtWidgets.QMessageBox.question(self, "Delete profile", f"Delete the file {p.path}?")
             if r != QtWidgets.QMessageBox.Yes:
                 return
             profiles.delete(p)
         self.s.dirty = False
-        self.reload(select="Padrão")
+        self.reload(select=profiles.DEFAULT)
         self.s.saved.emit("")
 
 
@@ -255,13 +255,13 @@ class KeyValueTable(QtWidgets.QWidget):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.table = QtWidgets.QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Nome", value_label, "Usado em", "Descrição"])
+        self.table.setHorizontalHeaderLabels(["Name", value_label, "Used in", "Description"])
         # colunas com largura própria (arrastáveis) e barra de rolagem horizontal:
         # o texto não é cortado quando o painel fica estreito
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(QtWidgets.QHeaderView.Interactive)
         hh.setStretchLastSection(False)
-        hh.moveSection(2, 1)        # “Usado em” logo depois do nome (expressões são longas)
+        hh.moveSection(2, 3)        # “Usado em” no fim, depois da descrição
         self.table.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self.table.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOn)
         self.table.setTextElideMode(QtCore.Qt.ElideNone)
@@ -269,15 +269,21 @@ class KeyValueTable(QtWidgets.QWidget):
         self.table.verticalHeader().hide()
         self.table.horizontalHeaderItem(1).setToolTip(value_help)
         self.table.horizontalHeaderItem(2).setToolTip(
-            "Regras (códigos) e variáveis que usam este nome, nas expressões ou nas mensagens. "
-            "“não usado” = pode ser removido ou falta usá-lo numa regra.")
+            "Rules (codes) and variables that use this name, in expressions or messages. "
+            "“not used” = can be removed, or still needs to be used in a rule.")
         self._uso: dict = {}
         self.table.itemChanged.connect(lambda *_: self.edited.emit())
+        self.filtro = QtWidgets.QLineEdit()
+        self.filtro.setPlaceholderText("filter (name, value, description or rule, e.g. F11)…")
+        self.filtro.setClearButtonEnabled(True)
+        self.filtro.setToolTip("Shows only the rows that contain this text in any column")
+        self.filtro.textChanged.connect(self._filtrar)
+        lay.addWidget(self.filtro)
         lay.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
-        b1 = QtWidgets.QPushButton("➕ Adicionar")
+        b1 = QtWidgets.QPushButton("➕ Add")
         b1.clicked.connect(self.add)
-        b2 = QtWidgets.QPushButton("Remover selecionado")
+        b2 = QtWidgets.QPushButton("Remove selected")
         b2.clicked.connect(self.remove)
         row.addWidget(b1)
         row.addWidget(b2)
@@ -293,6 +299,13 @@ class KeyValueTable(QtWidgets.QWidget):
         self.set_usage(self._uso)
         self.fit_columns()
 
+    def _filtrar(self, *_):
+        f = self.filtro.text().strip().lower()
+        for r in range(self.table.rowCount()):
+            txt = " ".join(self.table.item(r, c).text() for c in range(self.table.columnCount())
+                           if self.table.item(r, c)).lower()
+            self.table.setRowHidden(r, bool(f) and f not in txt)
+
     def set_usage(self, uso: dict):
         """Preenche a coluna “Usado em” (só leitura)."""
         self._uso = uso or {}
@@ -300,12 +313,13 @@ class KeyValueTable(QtWidgets.QWidget):
         for r in range(self.table.rowCount()):
             k = (self.table.item(r, 0).text() if self.table.item(r, 0) else "").strip()
             onde = self._uso.get(k)
-            it = QtWidgets.QTableWidgetItem(", ".join(onde) if onde else ("não usado" if k in self._uso else ""))
+            it = QtWidgets.QTableWidgetItem(", ".join(onde) if onde else ("not used" if k in self._uso else ""))
             it.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
             it.setForeground(QtGui.QColor("#555" if onde else "#a65f00"))
-            it.setToolTip(", ".join(onde) if onde else "Nenhuma regra ou variável usa este nome")
+            it.setToolTip(", ".join(onde) if onde else "No rule or variable uses this name")
             self.table.setItem(r, 2, it)
         self.table.blockSignals(False)
+        self._filtrar()
 
     def fit_columns(self):
         """Cada coluna do tamanho do maior texto (limite 900 px); o resto rola."""
@@ -329,6 +343,7 @@ class KeyValueTable(QtWidgets.QWidget):
         self.table.blockSignals(True)
         self._row("novo_nome", "0", "")
         self.table.blockSignals(False)
+        self.filtro.clear()
         self.table.editItem(self.table.item(self.table.rowCount() - 1, 0))
         self.edited.emit()
 
@@ -360,27 +375,27 @@ class PerfisTab(QtWidgets.QWidget):
         self._loading = False
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(info_box(
-            "Um <b>perfil</b> é o conjunto de verificações que roda num ensaio. É um arquivo YAML com três partes: "
-            "os <b>parâmetros</b> (limites com nome, à esquerda), as <b>variáveis</b> (expressões com nome, à direita) "
-            "e as <b>regras</b> (aba Verificações), que usam os dois.",
-            "O perfil é escolhido à mão ao abrir a pasta (ou na barra da área Ensaios) e vale para todos os ensaios "
-            "da lista. O perfil <i>Padrão</i> vem com o app: ao salvar, o app grava uma cópia com o mesmo nome na "
-            "pasta de configuração, que passa a valer; excluir a cópia volta ao original. Use <b>Duplicar…</b> "
-            "para ter vários perfis (ex. um para o rig antigo e outro para o rig réplica).",
-            "Mudar o valor de um parâmetro muda todas as regras que o usam. Uma variável pode usar sinais, "
-            "parâmetros, funções e outras variáveis. A descrição aparece aqui e na Ajuda."))
+            "A <b>profile</b> is the set of checks that runs on a test. It is a YAML file with three parts: "
+            "the <b>parameters</b> (named limits, on the left), the <b>variables</b> (named expressions, on the right) "
+            "and the <b>rules</b> (Checks tab), which use both.",
+            "The profile is chosen by hand when opening the folder (or at the top of the Validation tab) and applies to "
+            "every test in the list. The <i>Default</i> profile ships with the app: on save, the app writes a copy "
+            "with the same name to the settings folder, which then applies; deleting the copy goes back to the "
+            "original. Use <b>Duplicate…</b> to keep several profiles (e.g. one for the old rig and one for the replica rig).",
+            "Changing a parameter's value changes every rule that uses it. A variable can use signals, "
+            "parameters, functions and other variables. The description is shown here and in Help."))
 
-        box = QtWidgets.QGroupBox("Identificação")
+        box = QtWidgets.QGroupBox("Identification")
         form = QtWidgets.QFormLayout(box)
         self.ed_nome = QtWidgets.QLineEdit()
         self.ed_desc = QtWidgets.QLineEdit()
         tips = {
-            self.ed_nome: "Nome que aparece nas listas e nos relatórios. Também vira o nome do arquivo.",
-            self.ed_desc: "Para que serve este perfil (texto livre); aparece ao escolher o perfil.",
+            self.ed_nome: "Name shown in lists and reports. It also becomes the file name.",
+            self.ed_desc: "What this profile is for (free text); shown when choosing the profile.",
         }
         for w, t in tips.items():
             w.setToolTip(t)
-        for lab, w in (("Nome", self.ed_nome), ("Descrição", self.ed_desc)):
+        for lab, w in (("Name", self.ed_nome), ("Description", self.ed_desc)):
             row = QtWidgets.QHBoxLayout()
             row.addWidget(w, 1)
             row.addWidget(help_label(tips[w]))
@@ -390,26 +405,26 @@ class PerfisTab(QtWidgets.QWidget):
         lay.addWidget(box)
 
         split = QtWidgets.QSplitter()
-        b1 = QtWidgets.QGroupBox("Parâmetros (limites com nome)")
+        b1 = QtWidgets.QGroupBox("Parameters (named limits)")
         l1 = QtWidgets.QVBoxLayout(b1)
-        l1.addWidget(QtWidgets.QLabel("<small>Use o nome nas regras, ex. <code>flow_lpm &gt; vazao_min_lpm</code>. "
-                                      "Mudar o valor aqui muda todas as regras que o usam.</small>"))
-        self.params = KeyValueTable("Valor", "Número (ou expressão que dê um número)")
+        l1.addWidget(QtWidgets.QLabel("<small>Use the name in the rules, e.g. <code>flow_lpm &gt; vazao_min_lpm</code>. "
+                                      "Changing the value here changes every rule that uses it.</small>"))
+        self.params = KeyValueTable("Value", "Number (or an expression that gives a number)")
         self.params.edited.connect(self._edited)
         l1.addWidget(self.params)
-        b2 = QtWidgets.QGroupBox("Variáveis (expressões com nome)")
+        b2 = QtWidgets.QGroupBox("Variables (named expressions)")
         l2 = QtWidgets.QVBoxLayout(b2)
-        l2.addWidget(QtWidgets.QLabel("<small>Ex. <code>aquecedor_ligado = duty_pct &gt;= duty_min_pct and "
-                                      "flow_lpm &gt;= vazao_min_lpm</code>. Podem ser usadas nas regras e "
-                                      "em outras variáveis.</small>"))
-        self.vars = KeyValueTable("Expressão", "Expressão (veja a Ajuda): sinais, parâmetros, funções")
+        l2.addWidget(QtWidgets.QLabel("<small>E.g. <code>aquecedor_ligado = duty_pct &gt;= duty_min_pct and "
+                                      "flow_lpm &gt;= vazao_min_lpm</code>. They can be used in rules and "
+                                      "in other variables.</small>"))
+        self.vars = KeyValueTable("Expression", "Expression (see Help): signals, parameters, functions")
         self.vars.edited.connect(self._edited)
         l2.addWidget(self.vars)
         split.addWidget(b1)
         split.addWidget(b2)
-        b3 = QtWidgets.QGroupBox("Funções e nomes que as expressões podem usar")
+        b3 = QtWidgets.QGroupBox("Functions and names that expressions can use")
         l3 = QtWidgets.QVBoxLayout(b3)
-        self.func_filter = QtWidgets.QLineEdit(placeholderText="filtrar (ex. mediana, derivada)…")
+        self.func_filter = QtWidgets.QLineEdit(placeholderText="filter (e.g. median, derivative)…")
         self.func_doc = QtWidgets.QTextBrowser()
         self.func_filter.textChanged.connect(self._fill_funcs)
         l3.addWidget(self.func_filter)
@@ -434,12 +449,12 @@ class PerfisTab(QtWidgets.QWidget):
         ops = "".join(f"<tr><td><code>{html.escape(o)}</code></td><td>{html.escape(d)}</td></tr>"
                       for o, d in expr.OPERADORES)
         self.func_doc.setHtml(
-            "<p style='margin:0'><small>Escreva como em Python. Sinais pelo nome (Configuração › Sinais). "
-            "Funções que devolvem <i>um número</i> resumem o trecho; as outras valem a cada instante.</small></p>"
-            f"<p style='margin:6px 0 2px'><b>Operadores</b></p><table border=1 cellspacing=0 cellpadding=3 "
-            f"width='100%'>{ops}</table><p style='margin:6px 0 2px'><b>Funções</b></p>"
+            "<p style='margin:0'><small>Write as in Python. Signals by name (Settings › Signals). "
+            "Functions that return <i>a number</i> summarize the stretch; the others apply at every instant.</small></p>"
+            f"<p style='margin:6px 0 2px'><b>Operators</b></p><table border=1 cellspacing=0 cellpadding=3 "
+            f"width='100%'>{ops}</table><p style='margin:6px 0 2px'><b>Functions</b></p>"
             f"<table border=1 cellspacing=0 cellpadding=3 width='100%'>{linhas}</table>"
-            + (f"<p style='margin:6px 0 2px'><b>Nomes prontos</b></p><table border=1 cellspacing=0 cellpadding=3 "
+            + (f"<p style='margin:6px 0 2px'><b>Built-in names</b></p><table border=1 cellspacing=0 cellpadding=3 "
                f"width='100%'>{extra}</table>" if extra else ""))
 
     def fill(self):
@@ -484,7 +499,7 @@ class PerfisTab(QtWidgets.QWidget):
         if descr or "descricoes" in d:
             d["descricoes"] = descr
         self.refresh_usage()
-        errs = [e for e in profiles.validate(d) if e.startswith(("parâmetro", "variável", "falta"))]
+        errs = [e for e in profiles.validate(d) if e.startswith(("parameter", "variable", "falta"))]
         self.lbl_err.setText("<br>".join(map(html.escape, errs)))
         self.s.touch()
 
@@ -515,7 +530,7 @@ class MapEdit(QtWidgets.QPlainTextEdit):
 
 
 class VerificacoesTab(QtWidgets.QWidget):
-    COLS = ["Ativa", "Código", "Tipo", "Título", "Nível", "No ensaio aberto"]
+    COLS = ["Active", "Code", "Type", "Title", "Level", "On the open test"]
 
     def __init__(self, session: ProfileSession, parent=None):
         super().__init__(parent)
@@ -525,26 +540,26 @@ class VerificacoesTab(QtWidgets.QWidget):
         self._last_expr = None
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(info_box(
-            "Cada linha da tabela é uma <b>regra</b> do perfil em edição. Marque <i>Ativa</i> para ligar ou desligar; "
-            "clique numa regra para editá-la no formulário à direita (passe o mouse em cada campo ou no ⓘ para "
-            "ver o que ele faz). <b>➕ Nova regra</b> mostra os tipos, cada um com a sua explicação.",
-            "<b>✔ Aplicar</b> guarda a regra no perfil em edição; <b>▶ Testar</b> roda a regra no ensaio aberto na "
-            "área Ensaios, sem salvar. Nada vale de verdade até clicar <b>💾 Salvar</b> no alto. "
-            "<b>YAML do perfil</b> mostra o arquivo inteiro para ler ou editar direto.",
-            "Nas expressões: sinais (aba Sinais), parâmetros e variáveis (aba Perfis), números, + − × ÷, "
-            "comparações, <i>and / or / not</i> (como em Python; ! && || também valem) e as funções da Ajuda. A lista <i>Nomes disponíveis</i> mostra tudo "
-            "o que dá para usar; duplo clique insere o nome.", aberto=False))
+            "Each row of the table is a <b>rule</b> of the profile being edited. Tick <i>Active</i> to turn it on or off; "
+            "click a rule to edit it in the form on the right (hover over each field or the ⓘ to "
+            "see what it does). <b>➕ New rule</b> lists the types, each with its explanation.",
+            "<b>✔ Apply</b> stores the rule in the profile being edited; <b>▶ Test</b> runs the rule on the test open in the "
+            "Tests area, without saving. Nothing really applies until you click <b>💾 Save</b> at the top. "
+            "<b>Profile YAML</b> shows the whole file to read or edit directly.",
+            "In expressions: signals (Signals tab), parameters and variables (Profiles tab), numbers, + − × ÷, "
+            "comparisons, <i>and / or / not</i> (as in Python; ! && || also work) and the functions in Help. The <i>Available names</i> list shows everything "
+            "you can use; double-click inserts the name.", aberto=False))
         top = QtWidgets.QHBoxLayout()
-        self.btn_form = QtWidgets.QPushButton("Formulário")
-        self.btn_yaml = QtWidgets.QPushButton("YAML do perfil")
+        self.btn_form = QtWidgets.QPushButton("Form")
+        self.btn_yaml = QtWidgets.QPushButton("Profile YAML")
         for b in (self.btn_form, self.btn_yaml):
             b.setCheckable(True)
         self.btn_form.setChecked(True)
-        self.btn_form.setToolTip("Editar as regras uma a uma, com campos e explicações")
-        self.btn_yaml.setToolTip("Ler e escrever o arquivo YAML do perfil inteiro (parâmetros, variáveis e regras)")
+        self.btn_form.setToolTip("Edit the rules one by one, with fields and explanations")
+        self.btn_yaml.setToolTip("Read and write the whole profile YAML (parameters, variables and rules)")
         self.btn_form.clicked.connect(lambda: self._mode(0))
         self.btn_yaml.clicked.connect(lambda: self._mode(1))
-        top.addWidget(QtWidgets.QLabel("Ver como:"))
+        top.addWidget(QtWidgets.QLabel("View as:"))
         top.addWidget(self.btn_form)
         top.addWidget(self.btn_yaml)
         top.addStretch(1)
@@ -566,7 +581,7 @@ class VerificacoesTab(QtWidgets.QWidget):
         left = QtWidgets.QWidget()
         ll = QtWidgets.QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
-        self.filter = QtWidgets.QLineEdit(placeholderText="filtrar regras (código, título, tipo)…")
+        self.filter = QtWidgets.QLineEdit(placeholderText="filter rules (code, title, type)…")
         self.filter.textChanged.connect(self._filter)
         ll.addWidget(self.filter)
         self.table = QtWidgets.QTableWidget(0, len(self.COLS))
@@ -584,22 +599,22 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.table.itemChanged.connect(self._on_check)
         ll.addWidget(self.table, 1)
         bl = QtWidgets.QHBoxLayout()
-        self.btn_new = QtWidgets.QPushButton("➕ Nova regra")
-        self.btn_new.setToolTip("Escolha o tipo de regra; passe o mouse em cada tipo para ver o que ele faz")
+        self.btn_new = QtWidgets.QPushButton("➕ New rule")
+        self.btn_new.setToolTip("Choose the rule type; hover over each type to see what it does")
         menu = QtWidgets.QMenu(self)
         menu.setToolTipsVisible(True)
         for tipo, spec in rules.TIPOS.items():
             a = menu.addAction(spec["titulo"], lambda t=tipo: self.new_rule(t))
             a.setToolTip(spec["descricao"])
         self.btn_new.setMenu(menu)
-        b_dup = QtWidgets.QPushButton("Duplicar")
-        b_dup.setToolTip("Cria uma cópia da regra selecionada, com outro código")
+        b_dup = QtWidgets.QPushButton("Duplicate")
+        b_dup.setToolTip("Creates a copy of the selected rule, with another code")
         b_dup.clicked.connect(self.duplicate_rule)
-        b_del = QtWidgets.QPushButton("Excluir")
-        b_del.setToolTip("Remove a regra do perfil (só vale depois de salvar)")
+        b_del = QtWidgets.QPushButton("Delete")
+        b_del.setToolTip("Removes the rule from the profile (takes effect after saving)")
         b_del.clicked.connect(self.delete_rule)
-        b_all = QtWidgets.QPushButton("▶ Testar todas")
-        b_all.setToolTip("Roda todas as regras ativas no ensaio aberto (aba Ensaios), sem salvar")
+        b_all = QtWidgets.QPushButton("▶ Test all")
+        b_all.setToolTip("Runs every active rule on the open test (Tests area), without saving")
         b_all.clicked.connect(self.test_all)
         for b in (self.btn_new, b_dup, b_del, b_all):
             bl.addWidget(b)
@@ -610,7 +625,7 @@ class VerificacoesTab(QtWidgets.QWidget):
         right = QtWidgets.QWidget()
         rl = QtWidgets.QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
-        self.editor_title = QtWidgets.QLabel("<b>Regra</b>")
+        self.editor_title = QtWidgets.QLabel("<b>Rule</b>")
         self.editor_title.setWordWrap(True)
         rl.addWidget(self.editor_title)
         vsplit = QtWidgets.QSplitter(QtCore.Qt.Vertical)
@@ -621,11 +636,11 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.scroll.setWidgetResizable(True)
         tl.addWidget(self.scroll, 1)
         eb = QtWidgets.QHBoxLayout()
-        self.btn_apply = QtWidgets.QPushButton("✔ Aplicar")
-        self.btn_apply.setToolTip("Guarda as mudanças desta regra no perfil em edição (salve o perfil depois)")
+        self.btn_apply = QtWidgets.QPushButton("✔ Apply")
+        self.btn_apply.setToolTip("Stores this rule's changes in the profile being edited (save the profile afterwards)")
         self.btn_apply.clicked.connect(lambda: self.apply_rule())
-        self.btn_test = QtWidgets.QPushButton("▶ Testar no ensaio aberto")
-        self.btn_test.setToolTip("Roda só esta regra no ensaio aberto, com o que está no formulário")
+        self.btn_test = QtWidgets.QPushButton("▶ Test on the open test")
+        self.btn_test.setToolTip("Runs only this rule on the open test, with what is in the form")
         self.btn_test.clicked.connect(self.test_current)
         eb.addWidget(self.btn_apply)
         eb.addWidget(self.btn_test)
@@ -634,19 +649,19 @@ class VerificacoesTab(QtWidgets.QWidget):
         vsplit.addWidget(top)
         self.bottom = QtWidgets.QTabWidget()
         self.result = QtWidgets.QTextBrowser()
-        self.bottom.addTab(self.result, "Resultado do teste")
-        self.bottom.setTabToolTip(0, "O que a regra encontrou no ensaio aberto na aba Ensaios")
+        self.bottom.addTab(self.result, "Test result")
+        self.bottom.setTabToolTip(0, "What the rule found on the test open in the Tests area")
         names = QtWidgets.QWidget()
         sl = QtWidgets.QVBoxLayout(names)
         sl.setContentsMargins(4, 4, 4, 4)
-        self.sig_filter = QtWidgets.QLineEdit(placeholderText="filtrar… (duplo clique insere o nome no último campo de expressão)")
+        self.sig_filter = QtWidgets.QLineEdit(placeholderText="filter… (double-click inserts the name in the last expression field)")
         self.sig_list = QtWidgets.QListWidget()
         self.sig_list.itemDoubleClicked.connect(self._insert_name)
         self.sig_filter.textChanged.connect(self._filter_names)
         sl.addWidget(self.sig_filter)
         sl.addWidget(self.sig_list)
-        self.bottom.addTab(names, "Nomes disponíveis")
-        self.bottom.setTabToolTip(1, "Sinais do ensaio aberto, parâmetros e variáveis do perfil e variáveis do app")
+        self.bottom.addTab(names, "Available names")
+        self.bottom.setTabToolTip(1, "Signals of the open test, profile parameters and variables, and app variables")
         vsplit.addWidget(self.bottom)
         vsplit.setStretchFactor(0, 3)
         vsplit.setStretchFactor(1, 1)
@@ -661,9 +676,9 @@ class VerificacoesTab(QtWidgets.QWidget):
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
-        lab = QtWidgets.QLabel("Este é o arquivo YAML do perfil em edição. Edite e clique <b>Aplicar YAML</b> para "
-                               "conferir e carregar no formulário; depois <b>💾 Salvar</b> no alto. "
-                               "Para abrir ou gravar um arquivo, use <b>Abrir YAML…</b> / <b>Salvar como YAML…</b>.")
+        lab = QtWidgets.QLabel("This is the YAML file of the profile being edited. Edit it and click <b>Apply YAML</b> to "
+                               "check it and load it into the form; then <b>💾 Save</b> at the top. "
+                               "To open or write a file, use <b>Open YAML…</b> / <b>Save as YAML…</b>.")
         lab.setWordWrap(True)
         lay.addWidget(lab)
         self.yaml_edit = QtWidgets.QPlainTextEdit()
@@ -671,11 +686,11 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.yaml_edit.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
         lay.addWidget(self.yaml_edit, 1)
         row = QtWidgets.QHBoxLayout()
-        b1 = QtWidgets.QPushButton("✔ Aplicar YAML")
-        b1.setToolTip("Confere o texto e carrega no perfil em edição")
+        b1 = QtWidgets.QPushButton("✔ Apply YAML")
+        b1.setToolTip("Checks the text and loads it into the profile being edited")
         b1.clicked.connect(self.apply_yaml)
-        b2 = QtWidgets.QPushButton("Descartar edição do texto")
-        b2.setToolTip("Volta o texto ao perfil em edição")
+        b2 = QtWidgets.QPushButton("Discard text edits")
+        b2.setToolTip("Resets the text to the profile being edited")
         b2.clicked.connect(self._fill_yaml)
         row.addWidget(b1)
         row.addWidget(b2)
@@ -711,16 +726,16 @@ class VerificacoesTab(QtWidgets.QWidget):
             data = yaml.safe_load(self.yaml_edit.toPlainText()) or {}
         except yaml.YAMLError as ex:
             mark = getattr(ex, "problem_mark", None)
-            where = f" (linha {mark.line + 1}, coluna {mark.column + 1})" if mark else ""
-            self.yaml_err.setText(f"YAML inválido{where}: {html.escape(str(getattr(ex, 'problem', ex)))}")
+            where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+            self.yaml_err.setText(f"Invalid YAML{where}: {html.escape(str(getattr(ex, 'problem', ex)))}")
             return
         errs = profiles.validate(data)
         if errs:
-            self.yaml_err.setText("Problemas:<br>• " + "<br>• ".join(map(html.escape, errs)))
+            self.yaml_err.setText("Problems:<br>• " + "<br>• ".join(map(html.escape, errs)))
             return
         self.s.prof.data = data
         self.s.prof.data.setdefault("regras", [])
-        self.yaml_err.setText("<span style='color:#060'>YAML aplicado ao perfil em edição.</span>")
+        self.yaml_err.setText("<span style='color:#060'>YAML applied to the profile being edited.</span>")
         self._editing = None
         self.s.touch(redraw=True)
 
@@ -739,13 +754,13 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.table.setRowCount(len(regras))
         for i, r in enumerate(regras):
             tipo = r.get("tipo", "?")
-            spec = rules.TIPOS.get(tipo, {"titulo": tipo, "descricao": "tipo desconhecido"})
+            spec = rules.TIPOS.get(tipo, {"titulo": tipo, "descricao": "unknown type"})
             chk = QtWidgets.QTableWidgetItem()
             chk.setFlags(QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
             chk.setCheckState(QtCore.Qt.Unchecked if r.get("ativa", True) is False else QtCore.Qt.Checked)
-            chk.setToolTip("Marque para a regra rodar")
+            chk.setToolTip("Tick for the rule to run")
             self.table.setItem(i, 0, chk)
-            vals = [str(r.get("id", "")), spec.get("curto", spec["titulo"]), str(r.get("nome", "")), str(r.get("nivel", "aviso")), ""]
+            vals = [str(r.get("id", "")), spec.get("curto", spec["titulo"]), str(r.get("nome", "")), checks.en_val("nivel", str(r.get("nivel", "aviso"))), ""]
             for c, v in enumerate(vals, 1):
                 it = QtWidgets.QTableWidgetItem(v)
                 it.setToolTip(f"<b>{html.escape(spec['titulo'])}</b>: {html.escape(spec['descricao'])}"
@@ -803,12 +818,12 @@ class VerificacoesTab(QtWidgets.QWidget):
     def _empty_editor(self):
         self._new_box()
         self._editing = None
-        self.editor_title.setText("<b>Regra</b>")
+        self.editor_title.setText("<b>Rule</b>")
         lab = QtWidgets.QLabel(
-            "Escolha uma regra na lista para ver e mudar, ou crie uma com <b>➕ Nova regra</b>.<br><br>"
-            "Todas as regras do app estão no perfil: o programa só sabe avaliar os <b>tipos</b> de regra "
-            "(passe o mouse em cada tipo no menu de Nova regra). Limites com nome ficam em "
-            "<b>Perfis › Parâmetros</b>.")
+            "Pick a rule in the list to see and change it, or create one with <b>➕ New rule</b>.<br><br>"
+            "All of the app's rules live in the profile: the program only knows how to evaluate rule <b>types</b> "
+            "(hover over each type in the New rule menu). Named limits are in "
+            "<b>Profiles › Parameters</b>.")
         lab.setWordWrap(True)
         self.editor_lay.addWidget(lab)
         self.editor_lay.addStretch(1)
@@ -824,8 +839,8 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.btn_apply.setEnabled(True)
         self.btn_test.setEnabled(True)
         if spec is None:
-            self.editor_title.setText(f"<b>{html.escape(str(r.get('id')))}</b>: tipo desconhecido '{tipo}'. "
-                                      "Corrija no YAML.")
+            self.editor_title.setText(f"<b>{html.escape(str(r.get('id')))}</b>: unknown type '{tipo}'. "
+                                      "Fix it in the YAML.")
             return
         self.editor_title.setText(f"<b>{html.escape(str(r.get('id', '')))} · {html.escape(spec['titulo'])}</b>")
         d = QtWidgets.QLabel(spec["descricao"])
@@ -834,23 +849,23 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.editor_lay.addWidget(d)
         form = QtWidgets.QFormLayout()
         form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
-        chk = QtWidgets.QCheckBox("Ativa")
-        chk.setToolTip("Desmarcada: a regra fica no perfil, mas não roda")
+        chk = QtWidgets.QCheckBox("Active")
+        chk.setToolTip("Unchecked: the rule stays in the profile but does not run")
         chk.setChecked(r.get("ativa", True) is not False)
         form.addRow(chk)
         self._widgets["ativa"] = chk
-        sections = [("Geral", rules.COMUNS[:5]), (f"{spec['titulo']}", spec["campos"]),
-                    ("Onde aplicar (opcional)", rules.COMUNS[5:])]
+        sections = [("General", rules.COMUNS[:5]), (f"{spec['titulo']}", spec["campos"]),
+                    ("Where to apply (optional)", rules.COMUNS[5:])]
         for title, flds in sections:
             sep = QtWidgets.QLabel(f"<b>{html.escape(title)}</b>")
             sep.setStyleSheet("margin-top:8px")
             form.addRow(sep)
             for key, lab, kind, req, short, long_ in flds:
                 w = self._make_field(kind, r.get(key), short)
-                tip = f"<b>{html.escape(lab)}</b>{' (obrigatório)' if req else ''}<br>{html.escape(long_)}"
+                tip = f"<b>{html.escape(lab)}</b>{' (required)' if req else ''}<br>{html.escape(long_)}"
                 if kind in ("expr", "escalar", "num"):
-                    tip += ("<br><br><i>Expressão: sinais, parâmetros, variáveis, + − * /, comparações, and/or/not, "
-                            "funções como media_movel(x, 60). Lista completa na Ajuda.</i>")
+                    tip += ("<br><br><i>Expression: signals, parameters, variables, + − * /, comparisons, and/or/not, "
+                            "functions such as media_movel(x, 60). Full list in Help.</i>")
                 w.setToolTip(tip)
                 row = QtWidgets.QHBoxLayout()
                 row.addWidget(w, 1)
@@ -932,11 +947,11 @@ class VerificacoesTab(QtWidgets.QWidget):
         r = self._collect()
         errs = rules.validate(r)
         if errs:
-            self.lbl_err.setText("Corrija antes:<br>• " + "<br>• ".join(map(html.escape, errs)))
+            self.lbl_err.setText("Fix first:<br>• " + "<br>• ".join(map(html.escape, errs)))
             return False
         ids = [str(x.get("id")) for j, x in enumerate(self.s.prof.regras) if j != self._editing]
         if str(r.get("id")) in ids:
-            self.lbl_err.setText(f"Já existe uma regra com o código {html.escape(str(r.get('id')))}.")
+            self.lbl_err.setText(f"A rule with code {html.escape(str(r.get('id')))} already exists.")
             return False
         self.lbl_err.setText("")
         if r == old:
@@ -945,7 +960,7 @@ class VerificacoesTab(QtWidgets.QWidget):
         self.s.touch()
         self._fill_table(keep=self._editing)
         if not quiet:
-            self.result.setHtml("Mudança aplicada ao perfil em edição. Use <b>💾 Salvar</b> no alto para gravar.")
+            self.result.setHtml("Change applied to the profile being edited. Use <b>💾 Save</b> at the top to write it.")
         return True
 
     def new_rule(self, tipo):
@@ -973,7 +988,7 @@ class VerificacoesTab(QtWidgets.QWidget):
         if self._editing is None:
             return
         r = self.s.prof.regras[self._editing]
-        q = QtWidgets.QMessageBox.question(self, "Excluir regra", f"Excluir a regra {r.get('id')} ({r.get('nome')})?")
+        q = QtWidgets.QMessageBox.question(self, "Delete rule", f"Delete rule {r.get('id')} ({r.get('nome')})?")
         if q != QtWidgets.QMessageBox.Yes:
             return
         del self.s.prof.regras[self._editing]
@@ -993,8 +1008,8 @@ class VerificacoesTab(QtWidgets.QWidget):
         p = self.s.prof
         items = []
         if p is not None:
-            items += [(k, f"parâmetro = {_fmt(v)}") for k, v in p.parametros.items()]
-            items += [(k, f"variável = {v}") for k, v in p.variaveis.items()]
+            items += [(k, f"parameter = {_fmt(v)}") for k, v in p.parametros.items()]
+            items += [(k, f"variable = {v}") for k, v in p.variaveis.items()]
         e = self.s.ensaio
         if e is not None:
             for c in e.df.columns:
@@ -1003,7 +1018,7 @@ class VerificacoesTab(QtWidgets.QWidget):
                     items.append((c, f"{info.label} [{info.unit}]"))
             try:
                 ctx, _ = self.s.evaluator()
-                items += [(f"Q_{k}", f"calor em {el.label} [W]") for k, el in ctx.elements.items()]
+                items += [(f"Q_{k}", f"heat in {el.label} [W]") for k, el in ctx.elements.items()]
             except Exception:  # noqa: BLE001
                 pass
         items += [(k.split(" ")[0], v) for k, v in expr.VARIAVEIS_EXTRA.items() if not k.startswith("<")]
@@ -1023,7 +1038,7 @@ class VerificacoesTab(QtWidgets.QWidget):
         name = item.data(QtCore.Qt.UserRole)
         if w is None or not w.isVisible():
             QtWidgets.QApplication.clipboard().setText(name)
-            self.result.setHtml("Nome copiado. Clique num campo de expressão antes para inserir direto.")
+            self.result.setHtml("Name copied. Click an expression field first to insert it directly.")
             return
         w.insert(name)
         w.setFocus()
@@ -1031,7 +1046,7 @@ class VerificacoesTab(QtWidgets.QWidget):
     def _need_ensaio(self) -> bool:
         self.bottom.setCurrentIndex(0)
         if self.s.ensaio is None:
-            self.result.setHtml("Abra um ensaio na área <b>Ensaios</b> para testar.")
+            self.result.setHtml("Open a test in the <b>Tests</b> area to test.")
             return False
         return True
 
@@ -1042,7 +1057,7 @@ class VerificacoesTab(QtWidgets.QWidget):
             ctx, ev = self.s.evaluator()
             run = checks.run_rule(ctx, self.s.prof.regras[self._editing], ev)
         except Exception as ex:  # noqa: BLE001
-            self.result.setHtml(f"<b>Falha:</b> {html.escape(str(ex))}")
+            self.result.setHtml(f"<b>Failed:</b> {html.escape(str(ex))}")
             return
         self._result_cell(self._editing, run)
         self.result.setHtml(_run_html(self.s.ensaio.name, run))
@@ -1060,72 +1075,72 @@ class VerificacoesTab(QtWidgets.QWidget):
             self._result_cell(i, run)
             n_al += len(run.alertas)
             n_na += not run.avaliada
-        self.result.setHtml(f"<b>{html.escape(self.s.ensaio.name)}</b>: {n_al} alerta(s) com este perfil "
-                            f"(como está, mesmo sem salvar); {n_na} regra(s) não avaliada(s). Passe o mouse na "
-                            "coluna 'No ensaio aberto' para ver o motivo.")
+        self.result.setHtml(f"<b>{html.escape(self.s.ensaio.name)}</b>: {n_al} alert(s) with this profile "
+                            f"(as it is, even unsaved); {n_na} rule(s) not evaluated. Hover over the "
+                            "'On the open test' column to see why.")
 
     def _result_cell(self, i, run):
         it = self.table.item(i, 5)
-        it.setText("não avaliada" if not run.avaliada else "ok" if not run.alertas else f"{len(run.alertas)} alerta(s)")
-        tip = run.motivo or "\n".join(f"{a.nivel}: {a.titulo}" for a in run.alertas[:10])
+        it.setText("not evaluated" if not run.avaliada else "ok" if not run.alertas else f"{len(run.alertas)} alert(s)")
+        tip = run.motivo or "\n".join(f"{checks.en_val('nivel', a.nivel)}: {a.titulo}" for a in run.alertas[:10])
         it.setToolTip(tip)
 
 
 def _run_html(name, run) -> str:
     if not run.avaliada:
-        return f"<b>{html.escape(name)}</b>: regra <b>não avaliada</b> ({html.escape(run.motivo or 'faltam sinais')})."
+        return f"<b>{html.escape(name)}</b>: rule <b>not evaluated</b> ({html.escape(run.motivo or 'missing signals')})."
     if not run.alertas:
-        return f"<b>{html.escape(name)}</b>: nenhum alerta. ✔"
+        return f"<b>{html.escape(name)}</b>: no alerts. ✔"
     items = "".join(
-        f"<li><b>{a.nivel}</b> · {html.escape(a.titulo)}"
+        f"<li><b>{checks.en_val('nivel', a.nivel)}</b> · {html.escape(a.titulo)}"
         f"{'' if a.t_ini is None else f' ({a.t_ini / 60:.1f}–{(a.t_fim or a.t_ini) / 60:.1f} min)'}"
         f"<br><small>{html.escape(a.detalhe)}</small></li>" for a in run.alertas[:20])
-    return f"<b>{html.escape(name)}</b>: {len(run.alertas)} alerta(s)<ul>{items}</ul>"
+    return f"<b>{html.escape(name)}</b>: {len(run.alertas)} alert(s)<ul>{items}</ul>"
 
 
 # ====================================================================== arquivos de configuração
 FILE_INFO = {
-    "leitura": ("Leitura de arquivos",
-                "Como os arquivos de um ensaio viram um dataset único.",
-                "<ol><li>Ao abrir uma pasta você escolhe se <b>cada pasta com dados é um ensaio</b> (junta os "
-                "arquivos dela) ou se <b>cada arquivo é um ensaio</b>. São lidos os arquivos de "
-                "<code>extensoes</code>; se o mesmo arquivo existe em .csv e .mat, vale a ordem de "
-                "<code>preferir</code>.</li>"
-                "<li>Cada arquivo é ligado a uma <b>fonte de dados</b> (um equipamento: LabVIEW, logger Keysight, "
-                "Orion, fonte Cinergia…) pela expressão regular <code>arquivo</code>; vale a primeira que casar. "
-                "<code>leitor</code> diz o formato (opcional: sem ele o app reconhece pelo conteúdo); "
-                "<code>leitor: ignorar</code> descarta o arquivo.</li>"
-                "<li>Cada fonte é lida como uma tabela no tempo e as colunas viram sinais (aba Sinais).</li>"
-                "<li>A fonte <code>principal: true</code> é a referência de tempo. As outras são "
-                "<b>sincronizadas</b> com ela pelo primeiro sinal de <code>sincronizar.sinais</code> que as duas "
-                "têm (ex. <code>V_mod</code>, a tensão da bateria, que é a mesma em qualquer fonte), buscando o "
-                "atraso em ±<code>janela_s</code> em torno do que os relógios dizem.</li>"
-                "<li>Tudo é unido no eixo de tempo da principal. Sinal presente em mais de uma fonte: vale o alias "
-                "de maior preferência (aba Sinais).</li></ol>"),
-    "signals": ("Sinais",
-                "O nome único de cada medida e as colunas que viram esse sinal.",
-                "<ul><li>Cada sinal tem <code>label</code> (nome nos gráficos), <code>unit</code>, <code>group</code> "
-                "e <code>aliases</code>: os nomes de coluna dos arquivos que viram esse sinal (sem diferenciar "
-                "maiúsculas, espaços, _ e parênteses).</li>"
-                "<li>A lista de aliases é uma <b>ordem de preferência</b>: se duas colunas casam com o mesmo sinal "
-                "(na mesma fonte ou em fontes diferentes), vale a primeira da lista que tiver dados.</li>"
-                "<li>Coluna que não casa com nenhum alias continua disponível com o <b>nome original</b> e gera o "
-                "aviso L04. Para dar um nome a ela, acrescente-a aos aliases de um sinal (ou crie um sinal).</li>"
-                "<li><code>patterns</code> gera sinais numerados (ex. BT1…BT30 → T_cell_01…30); "
-                "<code>time_columns</code> diz quais colunas são o tempo.</li>"
-                "<li>Vale para todos os ensaios: configure antes de ler. Ao salvar, o ensaio aberto é relido.</li></ul>"),
-    "graficos": ("Gráficos",
-                 "Os gráficos da área Ensaios e do relatório HTML.",
-                 "<ul><li>Cada item de <code>paineis</code> é um gráfico, de cima para baixo.</li>"
-                 "<li>O gráfico mostra <b>só</b> o que está no painel: <code>sinais</code> (eixo esquerdo), "
-                 "<code>sinais_y2</code> (eixo direito, só existe se houver sinais_y2) e <code>faixa</code>. Aceitam o "
-                 "nome do sinal ou o nome original da coluna, e * ou ? (ex. <code>T_plate_*</code>, <code>BT*</code>). "
-                 "Sinal que o ensaio não tem é ignorado; nome desconhecido aparece em cinza no título.</li>"
-                 "<li><code>faixa</code>: lista de sinais desenhados como uma faixa cinza mín–máx (ex. "
-                 "<code>[\"T_cell_*\"]</code>); sem ela, nenhuma faixa. Opcionais: <code>faixa_ignorar_desvio_K</code> "
-                 "(tira sensores que fogem da mediana) e <code>faixa_valida: [mín, máx]</code>.</li>"
-                 "<li><code>tracejado</code>: sinais com linha tracejada.</li>"
-                 "<li><code>resumo</code>: sinais com mínimo e máximo no Resumo Excel.</li></ul>"),
+    "leitura": ("File reading",
+                "How the files of a test become a single dataset.",
+                "<ol><li>When opening a folder you choose whether <b>each folder with data is one test</b> (joining "
+                "its files) or <b>each file is one test</b>. Files with the extensions in "
+                "<code>extensoes</code> are read; if the same file exists as .csv and .mat, the order in "
+                "<code>preferir</code> decides.</li>"
+                "<li>Each file is matched to a <b>data source</b> (an instrument: LabVIEW, Keysight logger, "
+                "Orion, Cinergia power supply…) by the regular expression <code>arquivo</code>; the first match wins. "
+                "<code>leitor</code> gives the format (optional: without it the app detects it from the content); "
+                "<code>leitor: ignorar</code> skips the file.</li>"
+                "<li>Each source is read as a time table and its columns become signals (Signals tab).</li>"
+                "<li>The source with <code>principal: true</code> is the time reference. The others are "
+                "<b>synchronized</b> with it using the first signal in <code>sincronizar.sinais</code> that both "
+                "have (e.g. <code>V_mod</code>, the battery voltage, which is the same in every source), searching "
+                "for the delay within ±<code>janela_s</code> of what the clocks say.</li>"
+                "<li>Everything is merged on the time axis of the main source. A signal present in more than one "
+                "source: the alias with the highest preference wins (Signals tab).</li></ol>"),
+    "signals": ("Signals",
+                "The unique name of each measurement and the columns that become that signal.",
+                "<ul><li>Each signal has a <code>label</code> (name in the plots), <code>unit</code>, <code>group</code> "
+                "and <code>aliases</code>: the column names in the files that become this signal (ignoring "
+                "case, spaces, _ and parentheses).</li>"
+                "<li>The alias list is an <b>order of preference</b>: if two columns match the same signal "
+                "(in the same source or in different sources), the first one in the list that has data wins.</li>"
+                "<li>A column that matches no alias stays available under its <b>original name</b> and raises "
+                "warning L04. To name it, add it to the aliases of a signal (or create a signal).</li>"
+                "<li><code>patterns</code> generates numbered signals (e.g. BT1…BT30 → T_cell_01…30); "
+                "<code>time_columns</code> says which columns hold the time.</li>"
+                "<li>Applies to every test: set it up before reading. On save, the open test is reread.</li></ul>"),
+    "graficos": ("Plots",
+                 "The plots in the Tests area and in the HTML report.",
+                 "<ul><li>Each item in <code>paineis</code> is one plot, from top to bottom.</li>"
+                 "<li>A plot shows <b>only</b> what is in the panel: <code>sinais</code> (left axis), "
+                 "<code>sinais_y2</code> (right axis, only if there are sinais_y2) and <code>faixa</code>. They accept "
+                 "the signal name or the original column name, and * or ? (e.g. <code>T_plate_*</code>, <code>BT*</code>). "
+                 "A signal the test does not have is ignored; an unknown name is shown in grey in the title.</li>"
+                 "<li><code>faixa</code>: list of signals drawn as a grey min–max band (e.g. "
+                 "<code>[\"T_cell_*\"]</code>); without it, no band. Optional: <code>faixa_ignorar_desvio_K</code> "
+                 "(drops sensors that stray from the median) and <code>faixa_valida: [min, max]</code>.</li>"
+                 "<li><code>tracejado</code>: signals drawn with a dashed line.</li>"
+                 "<li><code>resumo</code>: signals with minimum and maximum in the Excel summary.</li></ul>"),
 }
 
 
@@ -1138,13 +1153,13 @@ def info_box(*paragraphs, aberto: bool = True) -> QtWidgets.QWidget:
     lay.setContentsMargins(0, 0, 0, 0)
     lay.setSpacing(2)
     btn = QtWidgets.QToolButton()
-    btn.setText("Como funciona")
+    btn.setText("How it works")
     btn.setCheckable(True)
     btn.setChecked(aberto)
     btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
     btn.setArrowType(QtCore.Qt.DownArrow if aberto else QtCore.Qt.RightArrow)
     btn.setStyleSheet("QToolButton { border: none; font-weight: bold; color: #1f5f99; }")
-    btn.setToolTip("Mostrar ou esconder a explicação")
+    btn.setToolTip("Show or hide the explanation")
     lab = QtWidgets.QLabel(body)
     lab.setWordWrap(True)
     lab.setTextFormat(QtCore.Qt.RichText)
@@ -1163,36 +1178,36 @@ def info_box(*paragraphs, aberto: bool = True) -> QtWidgets.QWidget:
 
 def _validate_file(name: str, data) -> list[str]:
     if not isinstance(data, dict):
-        return ["o arquivo deve ser um dicionário YAML"]
+        return ["the file must be a YAML dictionary"]
     errs = []
     if name == "leitura":
         import re as _re
         from ..io import readers
         fontes = data.get("fontes_de_dados")
         if not isinstance(fontes, dict) or not fontes:
-            errs.append("falta 'fontes_de_dados' (nome: {arquivo: ..., leitor: ...})")
+            errs.append("missing 'fontes_de_dados' (name: {arquivo: ..., leitor: ...})")
         else:
             for k, f in fontes.items():
                 if not isinstance(f, dict) or "arquivo" not in f:
-                    errs.append(f"fontes_de_dados.{k}: precisa de 'arquivo'")
+                    errs.append(f"fontes_de_dados.{k}: needs 'arquivo'")
                     continue
                 try:
                     _re.compile(str(f["arquivo"]))
                 except _re.error as ex:
-                    errs.append(f"fontes_de_dados.{k}.arquivo: expressão regular inválida ({ex})")
+                    errs.append(f"fontes_de_dados.{k}.arquivo: invalid regular expression ({ex})")
                 lt = f.get("leitor")
                 if lt and lt not in (*readers.LEITORES, "orion_erros", "ignorar"):
-                    errs.append(f"fontes_de_dados.{k}.leitor: '{lt}' não existe (use "
+                    errs.append(f"fontes_de_dados.{k}.leitor: '{lt}' does not exist (use "
                                 f"{', '.join((*readers.LEITORES, 'orion_erros', 'ignorar'))})")
         sc = data.get("sincronizar")
         if sc is not None and not isinstance(sc, dict):
-            errs.append("'sincronizar' deve ter sinais, janela_s e razao_pico_min")
+            errs.append("'sincronizar' must have sinais, janela_s and razao_pico_min")
     if name == "graficos":
         for i, p in enumerate(data.get("paineis") or [], 1):
             if not isinstance(p, dict) or not (p.get("titulo") or p.get("chave")):
-                errs.append(f"paineis[{i}]: precisa de 'titulo'")
+                errs.append(f"paineis[{i}]: needs 'titulo'")
     if name == "signals" and not isinstance(data.get("signals"), dict):
-        errs.append("falta a seção 'signals'")
+        errs.append("missing section 'signals'")
     return errs
 
 
@@ -1205,7 +1220,7 @@ class YamlFileTab(QtWidgets.QWidget):
         title, descr, how = FILE_INFO[name]
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(info_box(f"<b>{html.escape(title)}</b> (<code>{name}.yaml</code>): {html.escape(descr)}", how,
-                               "O arquivo também tem comentários (linhas com #) explicando cada campo."))
+                               "The file also has comments (lines starting with #) explaining each field."))
         self.lbl_path = QtWidgets.QLabel()
         self.lbl_path.setWordWrap(True)
         self.lbl_path.setStyleSheet("color:#555")
@@ -1216,11 +1231,11 @@ class YamlFileTab(QtWidgets.QWidget):
         lay.addWidget(self.edit, 1)
         row = QtWidgets.QHBoxLayout()
         for txt, fn, tip in (
-                ("💾 Salvar", self.save, "Confere e grava na pasta de configuração; passa a valer na hora"),
-                ("Conferir", self.check, "Só confere se o texto é válido"),
-                ("Restaurar o do app", self.restore, "Apaga a sua versão deste arquivo e volta à que vem com o app"),
-                ("Abrir arquivo…", self.import_file, "Carrega um arquivo .yaml no editor (salve depois)"),
-                ("Salvar como…", self.export_file, "Grava o texto do editor num arquivo .yaml")):
+                ("💾 Save", self.save, "Checks and writes to the settings folder; applies immediately"),
+                ("Check", self.check, "Only checks whether the text is valid"),
+                ("Restore the app's file", self.restore, "Deletes your version of this file and goes back to the one that ships with the app"),
+                ("Open file…", self.import_file, "Loads a .yaml file into the editor (save afterwards)"),
+                ("Save as…", self.export_file, "Writes the editor text to a .yaml file")):
             b = QtWidgets.QPushButton(txt)
             b.setToolTip(tip)
             b.clicked.connect(fn)
@@ -1241,10 +1256,10 @@ class YamlFileTab(QtWidgets.QWidget):
         self.edit.setPlainText(src.read_text(encoding="utf-8"))
         others = [str(d / f"{self.name}.yaml") for d in config.search_dirs()
                   if (d / f"{self.name}.yaml").is_file() and d / f"{self.name}.yaml" != uf]
-        txt = (f"Sua versão: <code>{html.escape(str(uf))}</code>" if uf.is_file() else
-               f"Mostrando o arquivo do app. Ao salvar, vai para <code>{html.escape(str(uf))}</code>.")
+        txt = (f"Your version: <code>{html.escape(str(uf))}</code>" if uf.is_file() else
+               f"Showing the app's file. On save, it goes to <code>{html.escape(str(uf))}</code>.")
         if others:
-            txt += "<br>Também lido: " + ", ".join(f"<code>{html.escape(o)}</code>" for o in others)
+            txt += "<br>Also read: " + ", ".join(f"<code>{html.escape(o)}</code>" for o in others)
         self.lbl_path.setText(txt)
         self.msg.setText("")
 
@@ -1253,12 +1268,12 @@ class YamlFileTab(QtWidgets.QWidget):
             data = yaml.safe_load(self.edit.toPlainText()) or {}
         except yaml.YAMLError as ex:
             mark = getattr(ex, "problem_mark", None)
-            where = f" (linha {mark.line + 1})" if mark else ""
-            self._err(f"YAML inválido{where}: {getattr(ex, 'problem', ex)}")
+            where = f" (line {mark.line + 1})" if mark else ""
+            self._err(f"Invalid YAML{where}: {getattr(ex, 'problem', ex)}")
             return None
         errs = _validate_file(self.name, data)
         if errs:
-            self._err("Problemas:<br>• " + "<br>• ".join(map(html.escape, errs)))
+            self._err("Problems:<br>• " + "<br>• ".join(map(html.escape, errs)))
             return None
         return data
 
@@ -1272,7 +1287,7 @@ class YamlFileTab(QtWidgets.QWidget):
 
     def check(self):
         if self._parse() is not None:
-            self._ok("Texto válido.")
+            self._ok("Valid text.")
 
     def save(self):
         if self._parse() is None:
@@ -1281,7 +1296,7 @@ class YamlFileTab(QtWidgets.QWidget):
         f.write_text(self.edit.toPlainText(), encoding="utf-8")
         config.reload()
         self.load()
-        self._ok(f"Salvo em {html.escape(str(f))}.")
+        self._ok(f"Saved to {html.escape(str(f))}.")
         self.saved.emit(self.name)
 
     def restore(self):
@@ -1289,7 +1304,7 @@ class YamlFileTab(QtWidgets.QWidget):
         if not uf.is_file():
             self.load()
             return
-        r = QtWidgets.QMessageBox.question(self, "Restaurar", f"Apagar {uf} e voltar ao arquivo do app?")
+        r = QtWidgets.QMessageBox.question(self, "Restore", f"Delete {uf} and go back to the app's file?")
         if r != QtWidgets.QMessageBox.Yes:
             return
         uf.unlink()
@@ -1298,13 +1313,13 @@ class YamlFileTab(QtWidgets.QWidget):
         self.saved.emit(self.name)
 
     def import_file(self):
-        f, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Abrir", "", "YAML (*.yaml *.yml)")
+        f, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Open", "", "YAML (*.yaml *.yml)")
         if f:
             self.edit.setPlainText(Path(f).read_text(encoding="utf-8"))
             self.check()
 
     def export_file(self):
-        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Salvar como", f"{self.name}.yaml", "YAML (*.yaml)")
+        f, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save as", f"{self.name}.yaml", "YAML (*.yaml)")
         if f:
             Path(f).write_text(self.edit.toPlainText(), encoding="utf-8")
 
@@ -1329,14 +1344,14 @@ class ConfigPage(QtWidgets.QWidget):
             t = YamlFileTab(name)
             t.saved.connect(self.file_saved.emit)
             self.files[name] = t
-        self.tabs.addTab(self.files["leitura"], "1. Leitura de arquivos")
-        self.tabs.addTab(self.files["signals"], "2. Sinais")
-        self.tabs.addTab(self.perfis, "3. Perfis")
-        self.tabs.addTab(self.verif, "4. Verificações")
-        self.tabs.addTab(self.files["graficos"], "5. Gráficos")
+        self.tabs.addTab(self.files["leitura"], "1. File reading")
+        self.tabs.addTab(self.files["signals"], "2. Signals")
+        self.tabs.addTab(self.perfis, "3. Profiles")
+        self.tabs.addTab(self.verif, "4. Checks")
+        self.tabs.addTab(self.files["graficos"], "5. Plots")
         tips = [FILE_INFO["leitura"][1], FILE_INFO["signals"][1],
-                "O que é um perfil, parâmetros (limites) e variáveis (expressões com nome)",
-                "Criar, editar, testar e excluir regras; ler e escrever o YAML do perfil",
+                "What a profile, parameters (limits) and variables (named expressions) are",
+                "Create, edit, test and delete rules; read and write the profile YAML",
                 FILE_INFO["graficos"][1]]
         for i, t in enumerate(tips):
             self.tabs.setTabToolTip(i, t)

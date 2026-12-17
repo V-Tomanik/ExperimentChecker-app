@@ -83,8 +83,8 @@ class ImportPanel(QtWidgets.QWidget):
     gerado = QtCore.Signal(object)          # TestRef importado
     mensagem = QtCore.Signal(str)
 
-    COLS = ["Usar", "Fonte", "Arquivo", "Início (relógio)", "Automático (s)", "Ajuste manual (s)",
-            "Deslocamento (s)", "Como foi alinhada"]
+    COLS = ["Use", "Source", "File", "Start (clock)", "Automatic (s)", "Manual adjustment (s)",
+            "Offset (s)", "How it was aligned"]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -102,22 +102,22 @@ class ImportPanel(QtWidgets.QWidget):
         outer = QtWidgets.QVBoxLayout(self)
         outer.setContentsMargins(6, 6, 6, 6)
         outer.addWidget(info_box(
-            "A <b>importação</b> junta os arquivos do ensaio (uma tabela por <i>fonte de dados</i>) num "
-            "<b>dataset unificado</b>, gravado na própria pasta do ensaio: <code>&lt;ensaio&gt;_unifiedDataset"
-            ".csv</code> (usado pela Validação), <code>.mat</code> (MATLAB) e <code>.yaml</code> (receita).",
-            "<ol style='margin:0'><li>Escolha a <i>Fonte principal</i>: a referência de tempo do dataset "
-            "(padrão: a da receita ou a marcada em Configuração › Leitura).</li><li>Cada fonte é alinhada pela variação de V_mod (ou da vazão) comparada com a principal ou "
-            "com outra fonte já alinhada; sem sinal em comum, vale o relógio dos arquivos (coluna <i>Automático</i>). "
-            "Confira nos gráficos (tensão em cima, |corrente| de carga/descarga embaixo) e corrija em "
-            "<i>Ajuste manual</i> se precisar.</li>"
-            "<li>Arraste a faixa cinza (ou use Início/Fim) para cortar o começo e o fim do ensaio. O tempo do "
-            "dataset começa em zero no corte.</li>"
-            "<li>Todas as fontes são reamostradas no <i>Passo</i> (interpolação linear) e unidas, com os nomes "
-            "originais das colunas. Coluna repetida em duas fontes ganha o nome da fonte no fim.</li>"
-            "<li>Descrição, observações, cortes e ajustes ficam na receita e voltam ao reimportar.</li></ol>",
+            "<b>Import</b> merges the test files (one table per <i>data source</i>) into a "
+            "<b>unified dataset</b>, written to the test folder itself: <code>&lt;test&gt;_unifiedDataset"
+            ".csv</code> (used by Validation), <code>.mat</code> (MATLAB) and <code>.yaml</code> (recipe).",
+            "<ol style='margin:0'><li>Choose the <i>Main source</i>: the time reference of the dataset "
+            "(default: the one in the recipe or the one marked in Settings › File reading).</li><li>Each source is aligned by the variation of V_mod (or of the flow) compared with the main source or "
+            "with another source already aligned; with no signal in common, the file clocks are used (<i>Automatic</i> column). "
+            "Check in the plots (voltage on top, charge/discharge |current| below) and correct with "
+            "<i>Manual adjustment</i> if needed.</li>"
+            "<li>Drag the grey band (or use Start/End) to cut the beginning and end of the test. The dataset "
+            "time starts at zero at the cut.</li>"
+            "<li>All sources are resampled at the <i>Step</i> (linear interpolation) and merged, keeping the original "
+            "column names. A column repeated in two sources gets the source name at the end.</li>"
+            "<li>Description, notes, cuts and adjustments are kept in the recipe and come back on reimport.</li></ol>",
             aberto=False))
 
-        self.lbl = QtWidgets.QLabel("Escolha um ensaio na lista.")
+        self.lbl = QtWidgets.QLabel("Pick a test in the list.")
         self.lbl.setWordWrap(True)
         self.lbl.setTextFormat(QtCore.Qt.RichText)
         outer.addWidget(self.lbl)
@@ -130,7 +130,7 @@ class ImportPanel(QtWidgets.QWidget):
         self.btn_avisos.setArrowType(QtCore.Qt.RightArrow)
         self.btn_avisos.setAutoRaise(True)
         self.btn_avisos.setStyleSheet("QToolButton { color: #a65f00; font-weight: bold; }")
-        self.btn_avisos.setToolTip("Clique para mostrar ou ocultar os avisos do alinhamento")
+        self.btn_avisos.setToolTip("Click to show or hide the alignment warnings")
         self.btn_avisos.toggled.connect(self._toggle_avisos)
         self.lbl_avisos = QtWidgets.QLabel()
         self.lbl_avisos.setWordWrap(True)
@@ -154,20 +154,20 @@ class ImportPanel(QtWidgets.QWidget):
         top = QtWidgets.QWidget()
         tl = QtWidgets.QVBoxLayout(top)
         tl.setContentsMargins(0, 0, 0, 0)
-        gb = QtWidgets.QGroupBox("Ensaio")
+        gb = QtWidgets.QGroupBox("Test")
         form = QtWidgets.QFormLayout(gb)
         self.ed_desc = QtWidgets.QLineEdit()
-        self.ed_desc.setPlaceholderText("ex. Descarga 1C a 30 °C, fluido a 10 °C, 10 L/min")
-        self.ed_desc.setToolTip("Descrição curta do ensaio. Fica na receita (.yaml) e aparece na Validação.")
+        self.ed_desc.setPlaceholderText("e.g. 1C discharge at 30 °C, fluid at 10 °C, 10 L/min")
+        self.ed_desc.setToolTip("Short description of the test. Stored in the recipe (.yaml) and shown in Validation.")
         self.ed_obs = QtWidgets.QPlainTextEdit()
-        self.ed_obs.setPlaceholderText("Observações: o que aconteceu, problemas, o que conferir…")
-        self.ed_obs.setToolTip("Texto livre. Fica na receita (.yaml) e aparece na Validação.")
+        self.ed_obs.setPlaceholderText("Notes: what happened, problems, what to check…")
+        self.ed_obs.setToolTip("Free text. Stored in the recipe (.yaml) and shown in Validation.")
         self.ed_obs.setMaximumHeight(70)
-        form.addRow("Descrição:", self.ed_desc)
-        form.addRow("Observações:", self.ed_obs)
+        form.addRow("Description:", self.ed_desc)
+        form.addRow("Notes:", self.ed_obs)
         tl.addWidget(gb)
 
-        gb = QtWidgets.QGroupBox("Fontes de dados e alinhamento")
+        gb = QtWidgets.QGroupBox("Data sources and alignment")
         gl = QtWidgets.QVBoxLayout(gb)
         self.table = QtWidgets.QTableWidget(0, len(self.COLS))
         self.table.setHorizontalHeaderLabels(self.COLS)
@@ -178,46 +178,46 @@ class ImportPanel(QtWidgets.QWidget):
         for c in range(len(self.COLS) - 1):
             hh.setSectionResizeMode(c, QtWidgets.QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(len(self.COLS) - 1, QtWidgets.QHeaderView.Stretch)
-        tips = ["Desmarque para deixar a fonte fora do dataset",
-                "Nome da fonte de dados (Configuração › Leitura de arquivos)",
-                "Arquivo lido para esta fonte",
-                "Início pelo relógio do arquivo (LabVIEW sem data: estimado)",
-                "Deslocamento calculado: tempo da fonte + deslocamento = tempo da principal",
-                "Correção manual somada ao automático (positivo = a fonte vai para a direita no gráfico)",
-                "Automático + ajuste manual",
-                "Como o alinhamento automático foi obtido"]
+        tips = ["Uncheck to leave the source out of the dataset",
+                "Name of the data source (Settings › File reading)",
+                "File read for this source",
+                "Start according to the file clock (LabVIEW without date: estimated)",
+                "Computed offset: source time + offset = main source time",
+                "Manual correction added to the automatic one (positive = the source moves right in the plot)",
+                "Automatic + manual adjustment",
+                "How the automatic alignment was obtained"]
         for c, t in enumerate(tips):
             self.table.horizontalHeaderItem(c).setToolTip(t)
         self.table.itemChanged.connect(self._on_item)
         gl.addWidget(self.table)
 
         row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("Fonte principal:"))
+        row.addWidget(QtWidgets.QLabel("Main source:"))
         self.cmb_principal = QtWidgets.QComboBox()
         self.cmb_principal.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
         self.cmb_principal.setToolTip(
-            "Fonte usada como referência de tempo: as outras são alinhadas com ela e os cortes ficam no "
-            "tempo dela. Ao trocar, o alinhamento é recalculado e os cortes e ajustes manuais são zerados.\n"
-            "Padrão: a da receita; sem receita, a marcada como principal em Configuração › Leitura.")
+            "Source used as the time reference: the others are aligned to it and the cuts are in "
+            "its time. When changed, the alignment is recomputed and cuts and manual adjustments are reset.\n"
+            "Default: the one in the recipe; without a recipe, the one marked as principal in Settings › File reading.")
         self.cmb_principal.activated.connect(self._trocar_principal)
         row.addWidget(self.cmb_principal)
         row.addSpacing(16)
-        row.addWidget(QtWidgets.QLabel("Conferir com:"))
+        row.addWidget(QtWidgets.QLabel("Check with:"))
         self.cmb_sinal = QtWidgets.QComboBox()
         self.cmb_sinal.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
         self.cmb_sinal.setMinimumContentsLength(22)
-        self.cmb_sinal.setToolTip("Sinal mostrado no gráfico para conferir o alinhamento (o mesmo em todas as fontes)")
+        self.cmb_sinal.setToolTip("Signal shown in the plot to check the alignment (the same in every source)")
         self.cmb_sinal.currentIndexChanged.connect(lambda _: self._plot())
         row.addWidget(self.cmb_sinal)
         row.addSpacing(16)
-        self.sp_passo = _spin(0.01, 3600, 2, " s", "Passo do dataset unificado (reamostragem linear)")
-        self.sp_ini = _spin(-1e7, 1e7, 1, " s", "Corte de início, no tempo da fonte principal")
-        self.sp_fim = _spin(-1e7, 1e7, 1, " s", "Corte de fim, no tempo da fonte principal")
-        for lab, w in (("Passo:", self.sp_passo), ("Início:", self.sp_ini), ("Fim:", self.sp_fim)):
+        self.sp_passo = _spin(0.01, 3600, 2, " s", "Step of the unified dataset (linear resampling)")
+        self.sp_ini = _spin(-1e7, 1e7, 1, " s", "Start cut, in main source time")
+        self.sp_fim = _spin(-1e7, 1e7, 1, " s", "End cut, in main source time")
+        for lab, w in (("Step:", self.sp_passo), ("Start:", self.sp_ini), ("End:", self.sp_fim)):
             row.addWidget(QtWidgets.QLabel(lab))
             row.addWidget(w)
-        b = QtWidgets.QPushButton("Ensaio inteiro")
-        b.setToolTip("Corte do início ao fim da fonte principal")
+        b = QtWidgets.QPushButton("Whole test")
+        b.setToolTip("Cut from the start to the end of the main source")
         b.clicked.connect(self._corte_tudo)
         row.addWidget(b)
         row.addStretch(1)
@@ -237,7 +237,7 @@ class ImportPanel(QtWidgets.QWidget):
         self.plot_i.showGrid(x=True, y=True, alpha=0.3)
         self.plot_i.addLegend(offset=(10, 5))
         self.plot_i.setLabel("left", "|Corrente|", units="A")
-        self.plot_i.setLabel("bottom", "Tempo da fonte principal (min)")
+        self.plot_i.setLabel("bottom", "Main source time (min)")
         self.plot_i.setXLink(self.plot)
         self.region_i = pg.LinearRegionItem(brush=pg.mkBrush(120, 120, 120, 40), movable=False)
         self.region_i.setZValue(-10)
@@ -248,14 +248,14 @@ class ImportPanel(QtWidgets.QWidget):
         split.setSizes([330, 500])
 
         row = QtWidgets.QHBoxLayout()
-        self.btn_auto = QtWidgets.QPushButton("↺ Zerar ajustes manuais")
-        self.btn_auto.setToolTip("Volta ao alinhamento automático (ajustes = 0)")
+        self.btn_auto = QtWidgets.QPushButton("↺ Reset manual adjustments")
+        self.btn_auto.setToolTip("Back to the automatic alignment (adjustments = 0)")
         self.btn_auto.clicked.connect(self._zerar)
-        self.btn_reler = QtWidgets.QPushButton("⟳ Reler arquivos")
-        self.btn_reler.setToolTip("Lê de novo as fontes e recalcula o alinhamento automático")
+        self.btn_reler = QtWidgets.QPushButton("⟳ Reread files")
+        self.btn_reler.setToolTip("Reads the sources again and recomputes the automatic alignment")
         self.btn_reler.clicked.connect(lambda: self.analisar(force=True))
-        self.btn_gerar = QtWidgets.QPushButton("💾 Gerar dataset unificado")
-        self.btn_gerar.setToolTip("Grava <ensaio>_unifiedDataset.csv, .mat e .yaml na pasta do ensaio")
+        self.btn_gerar = QtWidgets.QPushButton("💾 Build unified dataset")
+        self.btn_gerar.setToolTip("Writes <test>_unifiedDataset.csv, .mat and .yaml to the test folder")
         self.btn_gerar.setStyleSheet("QPushButton { font-weight: bold; padding: 4px 14px; }")
         self.btn_gerar.clicked.connect(self.gerar)
         row.addWidget(self.btn_auto)
@@ -301,15 +301,15 @@ class ImportPanel(QtWidgets.QWidget):
 
     def _status(self, extra=""):
         if self.ref is None:
-            self.lbl.setText("Escolha um ensaio na lista.")
+            self.lbl.setText("Pick a test in the list.")
             return
         p = ingest.caminhos(self.ref)
         if p["csv"].is_file():
             rec = ingest.ler_receita(self.ref)
-            st = (f"✅ Dataset unificado: <code>{html.escape(p['csv'].name)}</code> "
-                  f"({html.escape(ingest.resumo_receita(rec)) or 'sem receita'})")
+            st = (f"✅ Unified dataset: <code>{html.escape(p['csv'].name)}</code> "
+                  f"({html.escape(ingest.resumo_receita(rec)) or 'no recipe'})")
         else:
-            st = "⚪ Ainda não importado"
+            st = "⚪ Not imported yet"
         self.lbl.setText(f"<b style='font-size:13pt'>{html.escape(self.ref.name)}</b><br>{st}"
                          + (f"<br>{extra}" if extra else ""))
 
@@ -324,7 +324,7 @@ class ImportPanel(QtWidgets.QWidget):
                 principal = principal or self.imp.principal.nome
             self.imp = None
         ref, orion = self.ref, self.with_orion
-        self._status("Lendo as fontes e calculando o alinhamento…")
+        self._status("Reading the sources and computing the alignment…")
         self._avisos()
         self._set_enabled(False)
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.BusyCursor)
@@ -349,7 +349,7 @@ class ImportPanel(QtWidgets.QWidget):
                 self.analisar()
             return
         if isinstance(res, Exception):
-            self._status(f"<span style='color:#b00'>Não foi possível ler as fontes: {html.escape(str(res))}</span>")
+            self._status(f"<span style='color:#b00'>Could not read the sources: {html.escape(str(res))}</span>")
             self.btn_reler.setEnabled(True)
             return
         self.imp = res
@@ -359,7 +359,7 @@ class ImportPanel(QtWidgets.QWidget):
         self._status()
         self._avisos()
         self._set_enabled(True)
-        self.mensagem.emit(f"{ref.name}: {len(res.fontes)} fonte(s) lidas")
+        self.mensagem.emit(f"{ref.name}: {len(res.fontes)} source(s) read")
 
     def _avisos(self):
         """Atualiza a sanfona de avisos do alinhamento."""
@@ -369,7 +369,7 @@ class ImportPanel(QtWidgets.QWidget):
             self.scr_avisos.hide()
             return
         n = len(al)
-        self.btn_avisos.setText(f"{n} aviso{'s' if n > 1 else ''} do alinhamento: "
+        self.btn_avisos.setText(f"{n} alignment warning{'s' if n > 1 else ''}: "
                                 + "; ".join(a for a, _ in al)[:140]
                                 + ("…" if len("; ".join(a for a, _ in al)) > 140 else ""))
         self.lbl_avisos.setText("".join(
@@ -403,10 +403,10 @@ class ImportPanel(QtWidgets.QWidget):
             it.setCheckState(QtCore.Qt.Checked if f.usar else QtCore.Qt.Unchecked)
             if f.principal:
                 it.setFlags(QtCore.Qt.ItemIsEnabled)
-                it.setToolTip("Fonte principal: sempre usada")
+                it.setToolTip("Main source: always used")
             self.table.setItem(r, 0, it)
             cor = QtGui.QColor(CORES[r % len(CORES)])
-            vals = [f.nome + (" (principal)" if f.principal else ""), f.path.name,
+            vals = [f.nome + (" (main)" if f.principal else ""), f.path.name,
                     f"{f.t0:%Y-%m-%d %H:%M:%S}" if f.t0 else "—",
                     "—" if f.principal else f"{f.auto_s:+.1f}", "", "", f.descricao]
             for c, v in enumerate(vals, start=1):
@@ -420,7 +420,7 @@ class ImportPanel(QtWidgets.QWidget):
                     f_.setBold(True)
                     it.setFont(f_)
                 self.table.setItem(r, c, it)
-            sp = _spin(-1e7, 1e7, 1, " s", "Correção manual do alinhamento desta fonte")
+            sp = _spin(-1e7, 1e7, 1, " s", "Manual correction of this source's alignment")
             sp.setValue(f.ajuste_s)
             sp.setEnabled(not f.principal)
             sp.valueChanged.connect(lambda v, f=f, r=r: self._ajuste(f, r, v))
@@ -557,12 +557,12 @@ class ImportPanel(QtWidgets.QWidget):
             return
         imp = self._coletar()
         if imp.fim_efetivo <= imp.inicio_s:
-            QtWidgets.QMessageBox.warning(self, "Importação", "O fim do corte deve ser depois do início.")
+            QtWidgets.QMessageBox.warning(self, "Import", "The end of the cut must be after the start.")
             return
         p = ingest.caminhos(imp.ref)
         if p["csv"].exists():
             ok = QtWidgets.QMessageBox.question(
-                self, "Importação", f"{p['csv'].name} já existe. Substituir pelo novo dataset?")
+                self, "Import", f"{p['csv'].name} already exists. Replace it with the new dataset?")
             if ok != QtWidgets.QMessageBox.Yes:
                 return
         ref = imp.ref
@@ -575,9 +575,9 @@ class ImportPanel(QtWidgets.QWidget):
         self._fim_thread()
         self._set_enabled(self.imp is not None)
         if isinstance(res, Exception):
-            QtWidgets.QMessageBox.critical(self, "Importação", f"Não foi possível gravar o dataset:\n{res}")
+            QtWidgets.QMessageBox.critical(self, "Import", f"Could not write the dataset:\n{res}")
             return
         self._status()
         self._avisos()
-        self.mensagem.emit(f"Dataset unificado gravado: {res['csv']}")
+        self.mensagem.emit(f"Unified dataset written: {res['csv']}")
         self.gerado.emit(ref)

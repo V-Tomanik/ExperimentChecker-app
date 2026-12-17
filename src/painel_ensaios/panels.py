@@ -108,9 +108,9 @@ def build(rep: Report) -> list[Panel]:
                 if spec.get("faixa_valida"):
                     lo, hi = spec["faixa_valida"]
                     sub = sub.where((sub > lo) & (sub < hi))
-                nome = f"Faixa mín–máx ({len(cols)} sinais)"
+                nome = f"Min–max band ({len(cols)} signals)"
                 if tirados:
-                    nome += ", sem " + ", ".join(schema.signal_info(c).label for c in tirados)
+                    nome += ", without " + ", ".join(schema.signal_info(c).label for c in tirados)
                 p.band = (nome, sub.min(axis=1).to_numpy(), sub.max(axis=1).to_numpy())
         for s in _expand(e, spec.get("sinais"), p.ausentes):
             p.traces.append(_tr(e, s, dash=_dashed(s, dash)))

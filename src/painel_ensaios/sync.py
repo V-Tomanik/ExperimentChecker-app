@@ -31,12 +31,12 @@ class SyncResult:
         if self.texto:
             return self.texto
         if self.method == "nenhum":
-            return "não alinhada"
+            return "not aligned"
         if self.method == "relogio":
-            return f"pelo relógio dos arquivos ({self.offset_s:+.0f} s)"
-        com = f" com {self.base}" if self.base else ""
-        return (f"pela variação de {self.sinal or 'um sinal'}{com} ({self.offset_s:+.0f} s; "
-                f"{'confiável' if self.reliable else 'incerto'}: pico {self.peak_ratio:.1f}×, r = {self.corr:.2f})")
+            return f"by the file clocks ({self.offset_s:+.0f} s)"
+        com = f" with {self.base}" if self.base else ""
+        return (f"by the variation of {self.sinal or 'a signal'}{com} ({self.offset_s:+.0f} s; "
+                f"{'reliable' if self.reliable else 'uncertain'}: peak {self.peak_ratio:.1f}×, r = {self.corr:.2f})")
 
 
 def _grid(t, v, dt):

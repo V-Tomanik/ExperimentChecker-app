@@ -75,7 +75,7 @@ def test_importa_e_valida(ensaio_duas_fontes):
     assert abs(e.duration_s - 1300) < 1
     rep = checks.run(e)
     assert not [a for a in rep.alerts if a.codigo == "X00"]
-    assert not any("não importado" in n for n in e.notes)
+    assert not any("not imported" in n for n in e.notes)
 
 
 def test_receita_reaproveitada(ensaio_duas_fontes):
@@ -89,12 +89,12 @@ def test_receita_reaproveitada(ensaio_duas_fontes):
     imp2 = ingest.planejar(ref)
     assert imp2.descricao == "x" and imp2.passo_s == 2.0 and imp2.fontes[1].ajuste_s == 5.0
     e = model.load(ref)
-    assert "ajuste manual" in e.syncs["orion"].describe()
+    assert "manual adjustment" in e.syncs["orion"].describe()
 
 
 def test_nao_importado_avisa(tmp_tests):
     e = model.load(model.discover(tmp_tests)[0])
-    assert e.dataset_unificado is None and any("não importado" in n for n in e.notes)
+    assert e.dataset_unificado is None and any("not imported" in n for n in e.notes)
 
 
 def test_nome_matlab():
@@ -115,7 +115,7 @@ def test_escolher_principal(ensaio_duas_fontes):
     assert abs(imp2.fontes[1].auto_s + 200) < 3
     assert imp2.t0 == t0 and not imp2.t0_estimado
     assert imp2.inicio_s == 0 and imp2.fim_s is None          # cortes da principal antiga zerados
-    assert any("principal mudou" in a for a, _ in imp2.alertas)
+    assert any("main source changed" in a for a, _ in imp2.alertas)
     ingest.importar(ref, imp=imp2)
     assert ingest.principal_da_receita(ingest.ler_receita(ref)) == "orion"
     # reimportar sem escolher usa a principal da receita

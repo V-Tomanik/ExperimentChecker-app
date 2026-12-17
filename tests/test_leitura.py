@@ -21,7 +21,7 @@ def test_labview_skips_garbage_and_sentinels(tmp_path):
     f = write_labview(tmp_path / "lv.csv", simulate(n=100))
     raw = readers.read_labview(f)
     assert len(raw.df) == 100
-    assert raw.notes and "ignoradas" in raw.notes[0]
+    assert raw.notes and "ignored" in raw.notes[0]
     c = schema.canonicalize(raw.df)
     assert c.sentinels == {"T_cell_17": 100}
     assert np.isnan(c.df["T_cell_17"]).all()

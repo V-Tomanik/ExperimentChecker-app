@@ -51,7 +51,7 @@ def signal_info(name: str) -> SignalInfo:
         if m:
             n = int(m.group(1))
             return SignalInfo(name, p["label"].format(n=n), p["unit"], p["group"])
-    return SignalInfo(name, name, "", "sem sinal")
+    return SignalInfo(name, name, "", "no signal")
 
 
 def canonical(col: str) -> tuple[str, int] | None:
@@ -105,7 +105,7 @@ def canonicalize(raw: pd.DataFrame) -> CanonResult:
             continue
         if c is None:
             if not pd.api.types.is_numeric_dtype(raw[col]):
-                report.append(dict(coluna=str(col), sinal=None, origem="texto (ignorada)"))
+                report.append(dict(coluna=str(col), sinal=None, origem="text (ignored)"))
                 continue
             plan.append((10 ** 6, col, None))
         else:
@@ -114,7 +114,7 @@ def canonicalize(raw: pd.DataFrame) -> CanonResult:
     for rank, col, canon in plan:
         name = canon or safe_name(col)
         if name in out:
-            report.append(dict(coluna=str(col), sinal=name, origem="repetida (alias de menor prioridade)"))
+            report.append(dict(coluna=str(col), sinal=name, origem="repeated (lower-priority alias)"))
             continue
         v = pd.to_numeric(raw[col], errors="coerce").astype(float).to_numpy()
         bad = np.abs(v) > sentinel
@@ -127,7 +127,7 @@ def canonicalize(raw: pd.DataFrame) -> CanonResult:
             report.append(dict(coluna=str(col), sinal=canon, origem=f"alias {rank + 1}"))
         else:
             unmapped.append(name)
-            report.append(dict(coluna=str(col), sinal=name, origem="sem sinal (nome original)"))
+            report.append(dict(coluna=str(col), sinal=name, origem="no signal (original name)"))
     df = pd.DataFrame(out)
     df = df[np.isfinite(df["t_s"])].sort_values("t_s", kind="stable").reset_index(drop=True)
     return CanonResult(df, mapping, ranks, unmapped, sentinels, report)
